@@ -4,35 +4,32 @@
 [![Neovim](https://img.shields.io/badge/Neovim-0.10%2B-57A143?logo=neovim)](https://neovim.io/)
 [![License](https://img.shields.io/github/license/wsgggws/sparks.nvim)](LICENSE)
 
-Physics-based typing feedback for Neovim. Particles can stay at the right edge or follow
-the cursor, inherit syntax colors, build combos, and celebrate editor events without blocking input.
+基于物理粒子的 Neovim 输入反馈插件。动画可以固定在右侧或跟随真实光标，继承当前
+语法颜色，支持 Combo、编辑器事件反馈和用户自定义特效，同时不会阻塞输入。
 
-[简体中文](README.zh-CN.md)
+[English](README.en.md)
 
-![sparks.nvim cursor particles](assets/demo.gif)
+![sparks.nvim 光标粒子演示](assets/demo.gif)
 
-## Highlights
+## 主要特性
 
-- Fixed right-center feedback by default, with right-top, right-bottom, and cursor-local options.
-- Transparent cursor overlays leave the code beneath empty particle cells readable.
-- Four tuned presets: `subtle`, `power`, `zen`, and `streamer`.
-- Unicode-safe rendering for CJK text, symbols, and emoji.
-- Public `emit()` and `register_effect()` interfaces for plugin integrations.
-- Optional feedback for saves, cleared diagnostics, and test-success user events.
-- Treesitter-aware colors, combos, heat levels, and optional screen shake.
-- Bounded particle count, adaptive overlay size, and a self-stopping render loop.
-- Optional cross-platform sound playback. Sound is disabled by default.
+- 默认固定在右侧中部，也可固定在右上、右下或跟随光标。
+- 光标模式的空白区域完全透明，不再用矩形背景遮挡代码。
+- 内置 `subtle`、`power`、`zen`、`streamer` 四套风格预设。
+- 正确处理中文、符号、Emoji 的显示宽度和高亮位置。
+- 提供稳定的 `emit()` 和 `register_effect()` 公共接口。
+- 可在保存、诊断错误清零、测试成功时触发反馈。
+- Treesitter 智能着色、Combo 热度、屏幕震动和跨平台可选音效。
+- 自适应窗口尺寸、粒子数量上限和自动停止的渲染循环。
 
-## Requirements
+## 要求与安装
 
-- Neovim 0.10 or newer.
-- A Treesitter parser is optional; fallback highlight groups are used without one.
-- Sound optionally uses `afplay`, `paplay`, `aplay`, `ffplay`, PowerShell, or
-  `canberra-gtk-play`.
+- Neovim 0.10 或更高版本。
+- Treesitter parser 是可选项；缺少时自动使用后备颜色。
+- 声音默认关闭，可选使用 `afplay`、`paplay`、`aplay`、`ffplay`、
+  PowerShell 或 `canberra-gtk-play`。
 
-## Installation
-
-With lazy.nvim:
+使用 lazy.nvim：
 
 ```lua
 {
@@ -44,22 +41,22 @@ With lazy.nvim:
 }
 ```
 
-With the built-in package loader or another manager:
+使用 Neovim 内置包加载器或其他插件管理器时：
 
 ```lua
 require("sparks").setup()
 ```
 
-## Presets
+## 风格预设
 
-| Preset | Character | FPS | Particle budget | Delete feedback | Shake |
+| 预设 | 风格 | FPS | 粒子上限 | 删除反馈 | 震动 |
 | --- | --- | ---: | ---: | --- | --- |
-| `subtle` | Restrained sparkle | 24 | 80 | Off | Off |
-| `power` | Balanced and punchy | 30 | 180 | On | On |
-| `zen` | Slow snow and fizz | 20 | 60 | Off | Off |
-| `streamer` | High-energy recording mode | 60 | 400 | On | On |
+| `subtle` | 克制、轻微闪烁 | 24 | 80 | 关闭 | 关闭 |
+| `power` | 平衡、有打击感 | 30 | 180 | 开启 | 开启 |
+| `zen` | 缓慢飞雪和气泡 | 20 | 60 | 关闭 | 关闭 |
+| `streamer` | 适合录屏和直播 | 60 | 400 | 开启 | 开启 |
 
-Explicit options override the selected preset:
+显式配置会覆盖预设：
 
 ```lua
 require("sparks").setup({
@@ -78,19 +75,18 @@ require("sparks").setup({
 })
 ```
 
-Run `:SparksPreview` to cycle through every installed effect.
+运行 `:SparksPreview` 可以依次预览全部已注册特效。
 
-## Configuration
+## 常用配置
 
-These commonly used options are part of the stable v1 configuration interface. A
-preset is applied first, then explicit values override it. See `:help sparks-config`
-for the complete reference.
+以下常用选项属于稳定的 v1 配置接口。插件会先应用预设，再用显式配置覆盖预设；
+完整配置参考见 `:help sparks-config`。
 
 ```lua
 require("sparks").setup({
   enabled = true,
   preset = "power",
-  position = "right-center", -- "top-right", "right-center", "bottom-right", or "cursor"
+  position = "right-center", -- top-right、right-center、bottom-right 或 cursor
   duration = 1200,
   throttle = 30,
   border = "none",
@@ -102,11 +98,11 @@ require("sparks").setup({
   render = {
     radius = 6,
     avoid_completion_menu = true,
-    transparent = false, -- Fixed default; cursor placement defaults to true
-    show_text = true, -- Fixed default; cursor placement defaults to false
-    combo_position = "center", -- Cursor placement defaults to "top"; "none" hides it
-    safe_radius = { x = 1, y = 0 }, -- Cursor mode only
-    offset = { x = 2, y = 1 }, -- Cursor mode only
+    transparent = false, -- 固定位置默认 false；光标模式默认 true
+    show_text = true, -- 固定位置默认 true；光标模式默认 false
+    combo_position = "center", -- 光标模式默认 top；none 表示隐藏
+    safe_radius = { x = 1, y = 0 }, -- 仅用于光标模式
+    offset = { x = 2, y = 1 }, -- 仅用于光标模式
   },
 
   show_on_insert = true,
@@ -130,18 +126,18 @@ require("sparks").setup({
   },
 
   enable_sound = false,
-  sound_pack = "default", -- "default" or "none"
+  sound_pack = "default", -- default 或 none
   sound_volume = 1,
   sound_on_insert = true,
   sound_on_delete = true,
-  sound_file_insert = nil, -- String or list of paths
+  sound_file_insert = nil, -- 字符串或路径列表
   sound_file_delete = nil,
 
   ignore_paste = true,
   disable_on_macro = true,
   excluded_filetypes = { "TelescopePrompt", "NvimTree", "neo-tree", "lazy", "mason", "dashboard" },
   excluded_buftypes = { "nofile", "terminal", "prompt" },
-  winblend = 0, -- Used by fixed positions, or when render.transparent is false
+  winblend = 0, -- 固定位置或 transparent=false 时生效
 
   integrations = {
     save = { enabled = false, effect = "sparkle", intensity = 1 },
@@ -156,15 +152,14 @@ require("sparks").setup({
 })
 ```
 
-`position` is the primary placement option. Fixed positions use an opaque overlay, show event
-text, center the combo, and honor `winblend`. `position = "cursor"` enables a transparent
-overlay, hides repeated input text, moves the combo to the top, and protects three cells on
-the cursor row. `render.offset` affects cursor placement only; positive `x` moves right and
-positive `y` moves down. The legacy `render.mode = "cursor" | "corner"` interface remains
-accepted, but new configurations should use `position`. Mode-specific defaults are selected
-only when the corresponding render field is omitted; explicit render values always win.
+`position` 是主要位置配置。固定位置默认使用不透明浮窗、显示事件文字、居中显示
+Combo，并使用 `winblend`。设置 `position = "cursor"` 后会自动启用透明背景、隐藏
+重复输入字符、把 Combo 放在顶部，并保护光标行中央的三个单元。`render.offset` 只
+作用于光标模式，正数 `x` 向右、正数 `y` 向下。旧的
+`render.mode = "cursor" | "corner"` 仍兼容，但新配置建议统一使用 `position`。只有未
+显式配置对应 render 字段时才会使用模式默认值；显式配置始终优先。
 
-Per-effect palettes accept Neovim highlight group names:
+每种效果的配色可以使用任意 Neovim 高亮组：
 
 ```lua
 require("sparks").setup({
@@ -175,26 +170,24 @@ require("sparks").setup({
 })
 ```
 
-## Public Interface
+## 公共接口
 
-Emit feedback from another plugin or your own mapping:
+其他插件、映射或 autocmd 可以直接发射反馈：
 
 ```lua
-local sparks = require("sparks")
-
-local accepted, reason = sparks.emit({
+local accepted, reason = require("sparks").emit({
   effect = "confetti",
   text = "PASS",
   intensity = 2,
-  force = true,     -- Ignore filetype/buftype exclusions
-  throttle = false, -- Ignore the input throttle for this event
+  force = true,
+  throttle = false,
 })
 ```
 
-`emit()` returns `true` when accepted. A rejected event returns `false` and one of
-`"disabled"`, `"excluded"`, `"throttled"`, or `"unknown_effect"`.
+成功时返回 `true`；拒绝时返回 `false`，原因是 `disabled`、`excluded`、
+`throttled` 或 `unknown_effect`。
 
-Register a data-driven effect:
+注册数据驱动特效：
 
 ```lua
 require("sparks").register_effect("comet", {
@@ -209,45 +202,43 @@ require("sparks").register_effect("comet", {
 })
 ```
 
-Built-in effects are `confetti`, `explode`, `fire`, `fizz`, `heart`, `matrix`,
-`rain`, `snow`, and `sparkle`. The legacy personalized effects remain available
-for compatibility.
+内置效果包括 `confetti`、`explode`、`fire`、`fizz`、`heart`、`matrix`、
+`rain`、`snow` 和 `sparkle`。个性化效果 `yueyue`、`manman`、`nghuhu` 和
+`shenyiao` 仍然可用，以保证旧配置和彩蛋兼容。
 
-## Integrations
+## 编辑器集成
 
-Save and diagnostics integrations work through Neovim autocmds. Test runners vary,
-so test success uses `User` events. To celebrate any runner, emit the configured
-event after a successful run:
+保存和 diagnostics 清零集成由 Neovim autocmd 驱动。不同测试工具的接口并不统一，
+因此测试成功集成使用 `User` 事件：
 
 ```lua
 vim.api.nvim_exec_autocmds("User", { pattern = "SparksTestSuccess" })
 ```
 
-Runner integrations can fire that event after a successful result. They can also call
-`require("sparks").emit()` directly when they need custom text or intensity.
+测试运行器可以在成功后触发该事件，也可以直接调用 `require("sparks").emit()`，
+以便自定义文字、效果和强度。
 
-## Commands
+## 命令
 
-- `:SparksToggle` enables or disables all feedback and immediately closes the overlay.
-- `:SparksTest` and `:SparksPreview` cycle through registered effects.
-- `:checkhealth sparks` checks compatibility, sound, colors, and render budget.
+- `:SparksToggle`：启用或禁用全部反馈；禁用时立即关闭浮窗。
+- `:SparksTest` / `:SparksPreview`：依次预览所有已注册特效。
+- `:checkhealth sparks`：检查版本、声音驱动、着色能力和渲染预算。
 
-See `:help sparks` for the complete reference.
+完整帮助见 `:help sparks`。
 
-## Performance
+## 性能
 
-The render loop exists only while feedback is visible. Particle count is bounded by
-`max_particles`; cursor colors are cached; namespace allocation and shell invocation
-are kept out of the frame loop. Run the public-interface benchmark with:
+渲染循环仅在动画可见时运行。粒子数量受 `max_particles` 限制，光标颜色会被缓存，
+命名空间分配和外部声音命令不会进入逐帧循环。运行公共接口基准：
 
 ```sh
 make benchmark
 ```
 
-Set `SPARKS_BENCH_MAX_MS` in CI when a machine-specific regression budget is useful.
-The recorded methodology and baseline are in [BENCHMARKS.md](BENCHMARKS.md).
+CI 可以通过 `SPARKS_BENCH_MAX_MS` 设置与机器性能对应的回归阈值。测试方法和基准结果
+记录在 [BENCHMARKS.md](BENCHMARKS.md)。
 
-## Development
+## 开发
 
 ```sh
 make test
@@ -256,9 +247,9 @@ make benchmark
 make demo
 ```
 
-Preset and effect contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md)
-and [CHANGELOG.md](CHANGELOG.md).
+欢迎贡献新的 preset 和 effect，详见 [CONTRIBUTING.md](CONTRIBUTING.md) 和
+[CHANGELOG.md](CHANGELOG.md)。
 
-## License
+## 许可证
 
 MIT

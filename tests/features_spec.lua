@@ -575,10 +575,11 @@ end)
 test("companion reacts to activity and closes with the plugin", function()
 	setup({ companion = { enabled = true } })
 	require("sparks.companion").activity(true)
+	local expected = require("sparks.zodiac").frame(require("sparks.companion").selected(), "success")
 	assert(vim.wait(200, function()
 		for _, win in ipairs(api.nvim_list_wins()) do
-			local text = table.concat(api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false))
-			if text:find("(^o^)", 1, true) then
+			local lines = api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false)
+			if vim.deep_equal(expected, lines) then
 				return true
 			end
 		end
@@ -707,6 +708,7 @@ test("fixed Chinese and English selections render the requested zodiac at its ac
 						eq(expected, api.nvim_buf_get_lines(buf, 0, -1, false))
 						eq(width, api.nvim_win_get_width(win))
 						eq(height, api.nvim_win_get_height(win))
+						eq(math.max(0, api.nvim_win_get_width(0) - width * 2 - 3), api.nvim_win_get_config(win).col)
 						return true
 					end
 				end
@@ -731,6 +733,39 @@ test("the companion command selects zodiac modes without replacing personal opti
 	eq(require("sparks.zodiac").choose("random"), require("sparks.companion").selected())
 	vim.cmd("SparksCompanion")
 	eq(false, config.options.companion.enabled)
+end)
+
+test("the left-shifted large companion stays inside a narrow split", function()
+	local origin = api.nvim_get_current_win()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	vim.cmd("vsplit")
+	local target = api.nvim_get_current_win()
+	api.nvim_win_set_width(target, 25)
+	local ok, err = xpcall(function()
+		setup({ companion = { enabled = true, zodiac = "horse" } })
+		local namespace = api.nvim_get_namespaces()["sparks.companion"]
+		assert(
+			vim.wait(200, function()
+				for _, win in ipairs(api.nvim_list_wins()) do
+					if #api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), namespace, 0, -1, {}) > 0 then
+						local placement = api.nvim_win_get_config(win)
+						eq(target, placement.win)
+						eq(0, placement.col)
+						assert(placement.col + placement.width <= api.nvim_win_get_width(target))
+						assert(placement.row + placement.height <= api.nvim_win_get_height(target))
+						return true
+					end
+				end
+			end),
+			"large companion did not fit the narrow split"
+		)
+	end, debug.traceback)
+	require("sparks.companion").close()
+	if api.nvim_win_is_valid(target) then
+		api.nvim_win_close(target, true)
+	end
+	api.nvim_set_current_win(origin)
+	assert(ok, err)
 end)
 
 test("invalid scene references and non-finite budgets fail before replacing config", function()

@@ -415,7 +415,11 @@ companion.zodiac selects a printable-ASCII zodiac sprite:
     A fixed name: rat, ox, tiger, rabbit, dragon, snake, horse, goat, monkey,
     rooster, dog, pig. The corresponding Chinese names are also accepted.
 Every sprite has idle, typing, and success expressions and a success jump.
+Each animal uses its own 6-7 line ASCII silhouette. Expressions animate only
+the eyes so the defining ears, horns, stripes, coils, hooves, and snouts remain.
 Sprite dimensions determine its dock, which avoids text and visual selections.
+The dock is one sprite width plus two cells left of the previous right-edge
+position, clamped to fit narrow windows. Small windows without room hide it.
 The last random choice is stored in stdpath("state")/sparks/companion-zodiac to
 avoid repeating on consecutive sessions. Unwritable storage falls back to
 random selection without persistence. No particle RNG seed is changed.

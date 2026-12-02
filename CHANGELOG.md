@@ -7,6 +7,9 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Zodiac companions
 
+- Redrawn as distinct 6-7 line animal silhouettes with species-specific eye animation
+  and an ASCII catalog; companions sit one sprite width plus two cells further left.
+
 - Twelve distinct printable-ASCII zodiac companions with idle, typing, and success poses.
 - Random selection once per Neovim process, with best-effort non-repetition across sessions;
   Gregorian-year selection and fixed English/Chinese animal names are also supported.

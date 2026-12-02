@@ -276,7 +276,7 @@ require("sparks").setup({
   projects = {
     ["~/work/demo"] = { preset = "streamer", position = "bottom-right" },
   },
-  companion = { enabled = true },
+  companion = { enabled = true, zodiac = "random" },
 })
 ```
 
@@ -314,6 +314,31 @@ require("sparks").highlight({
 
 展示模式只绘制可见内容的临时副本，最多 1200 个字符，不改原文件、寄存器和撤销历史。
 4 秒后自动结束，也可用 `q`、`Esc` 或 `Enter` 退出。小精灵默认开启，会保留一个低工作量的时钟任务。
+
+小精灵有 12 套纯 ASCII 生肖造型，每套都有待机、输入活跃和成功表情，并保留成功跳跃动画。
+浮窗会根据造型尺寸寻找空白位置，保护正文和选区。
+
+```lua
+companion = { enabled = true, zodiac = "random" } -- 默认：每次启动随机选择
+-- companion = { enabled = true, zodiac = "year" } -- 按本地当前公历年份
+-- companion = { enabled = true, zodiac = "dragon" } -- 固定为龙，也可以写 "龙"
+```
+
+| 生肖 | 配置值 | 生肖 | 配置值 |
+| --- | --- | --- | --- |
+| 鼠 | `rat` / `鼠` | 马 | `horse` / `马` |
+| 牛 | `ox` / `牛` | 羊 | `goat` / `羊` |
+| 虎 | `tiger` / `虎` | 猴 | `monkey` / `猴` |
+| 兔 | `rabbit` / `兔` | 鸡 | `rooster` / `鸡` |
+| 龙 | `dragon` / `龙` | 狗 | `dog` / `狗` |
+| 蛇 | `snake` / `蛇` | 猪 | `pig` / `猪` |
+
+随机模式在同一个 Neovim 进程内保持不变，重设配置、切换窗口和开关小精灵都不会重新抽取。
+插件在 `stdpath("state")/sparks/companion-zodiac` 只保存上次抽到的名称，尽量避免连续两次启动重复；
+状态目录不可写时仍可正常随机选择。`year` 使用本地公历年份，元旦切换，而非农历春节：
+例如 2026 为马、2027 为羊。`require("sparks").status().companion` 可查看当前生肖。
+也可以不重启直接体验：`:SparksCompanion dragon`、`:SparksCompanion 龙`、
+`:SparksCompanion year` 或 `:SparksCompanion random`；不带参数时仍是开关。
 
 ## 按需关闭
 

@@ -608,6 +608,131 @@ test("the default companion hides when no empty dock is available", function()
 	vim.wo.wrap = wrap
 end)
 
+test("all twelve zodiac sprites use printable ASCII and animate without resizing", function()
+	local zodiac = require("sparks.zodiac")
+	local names = zodiac.names()
+	eq(12, #names)
+	local seen = {}
+	for _, name in ipairs(names) do
+		local idle, width, height = zodiac.frame(name, "idle")
+		local signature = table.concat(idle, "\n")
+		assert(not seen[signature], "duplicate zodiac sprite: " .. name)
+		seen[signature] = true
+		for _, mood in ipairs({ "idle", "active", "success" }) do
+			for phase = 0, 1 do
+				local lines, frame_width, frame_height = zodiac.frame(name, mood, phase)
+				eq(width, frame_width)
+				eq(height, frame_height)
+				for _, line in ipairs(lines) do
+					eq(width, #line)
+					assert(not line:find("[^\032-\126]"), name .. " contains non-ASCII characters")
+				end
+			end
+		end
+	end
+	eq("dragon", zodiac.choose("龙"))
+	eq("rat", zodiac.choose("鼠"))
+end)
+
+test("year selection follows the twelve-year cycle with a Gregorian January boundary", function()
+	local zodiac = require("sparks.zodiac")
+	local expected =
+		{ "rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "goat", "monkey", "rooster", "dog", "pig" }
+	for index, name in ipairs(expected) do
+		eq(name, zodiac.choose("year", 2020 + index - 1))
+		eq(name, zodiac.choose("year", 2032 + index - 1))
+	end
+	eq("horse", zodiac.choose("year", 2026))
+	eq("goat", zodiac.choose("year", 2027))
+	eq(zodiac.choose("year", tonumber(os.date("%Y"))), zodiac.choose("year"))
+end)
+
+test("random zodiac is stable across setup and toggle and does not reseed particle randomness", function()
+	local zodiac = require("sparks.zodiac")
+	math.randomseed(343)
+	local expected = math.random()
+	math.randomseed(343)
+	local selected = zodiac.choose("random")
+	eq(expected, math.random())
+	setup({ companion = { enabled = true, zodiac = "random" } })
+	eq(selected, require("sparks.companion").selected())
+	require("sparks.companion").toggle()
+	require("sparks.companion").toggle()
+	eq(selected, require("sparks.companion").selected())
+	setup({ companion = { enabled = true, zodiac = "random" } })
+	eq(selected, sparks.status().companion)
+end)
+
+test("separate Neovim sessions avoid repeating the previous random zodiac", function()
+	local directory = vim.fn.tempname()
+	vim.fn.mkdir(directory, "p")
+	local command = {
+		vim.v.progpath,
+		"--headless",
+		"--clean",
+		"--cmd",
+		"let $XDG_STATE_HOME = " .. vim.fn.string(directory),
+		"-u",
+		"tests/minimal_init.lua",
+		"-c",
+		"lua io.stdout:write(require('sparks.zodiac').choose('random')); vim.cmd('qa!')",
+	}
+	local first = vim.fn.system(command)
+	eq(0, vim.v.shell_error)
+	local second = vim.fn.system(command)
+	eq(0, vim.v.shell_error)
+	local names = require("sparks.zodiac").names()
+	assert(vim.tbl_contains(names, first), "invalid first session choice: " .. first)
+	assert(vim.tbl_contains(names, second), "invalid second session choice: " .. second)
+	assert(first ~= second, "random zodiac repeated across consecutive sessions")
+end)
+
+test("fixed Chinese and English selections render the requested zodiac at its actual size", function()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	local zodiac = require("sparks.zodiac")
+	local choices = zodiac.names()
+	vim.list_extend(choices, { "龙", "牛" })
+	for _, value in ipairs(choices) do
+		setup({ companion = { enabled = true, zodiac = value } })
+		local companion = require("sparks.companion")
+		eq(zodiac.choose(value), companion.selected())
+		companion.activity(true)
+		local expected, width, height = zodiac.frame(companion.selected(), "success")
+		local namespace = api.nvim_get_namespaces()["sparks.companion"]
+		assert(
+			vim.wait(200, function()
+				for _, win in ipairs(api.nvim_list_wins()) do
+					local buf = api.nvim_win_get_buf(win)
+					if #api.nvim_buf_get_extmarks(buf, namespace, 0, -1, {}) > 0 then
+						eq(expected, api.nvim_buf_get_lines(buf, 0, -1, false))
+						eq(width, api.nvim_win_get_width(win))
+						eq(height, api.nvim_win_get_height(win))
+						return true
+					end
+				end
+			end),
+			"selected zodiac did not render: " .. value
+		)
+		companion.close()
+	end
+	local previous = config.options
+	eq(false, pcall(setup, { companion = { zodiac = "unicorn" } }))
+	eq(previous, config.options)
+end)
+
+test("the companion command selects zodiac modes without replacing personal options", function()
+	setup({ triggers = { ["@"] = "nghuhu" } })
+	vim.cmd("SparksCompanion 龙")
+	eq("dragon", require("sparks.companion").selected())
+	eq("nghuhu", config.options.triggers["@"])
+	vim.cmd("SparksCompanion year")
+	eq(require("sparks.zodiac").choose("year"), require("sparks.companion").selected())
+	vim.cmd("SparksCompanion random")
+	eq(require("sparks.zodiac").choose("random"), require("sparks.companion").selected())
+	vim.cmd("SparksCompanion")
+	eq(false, config.options.companion.enabled)
+end)
+
 test("invalid scene references and non-finite budgets fail before replacing config", function()
 	local original = config.options
 	eq(false, pcall(setup, { scenes = { nope = { { effect = "missing" } } } }))

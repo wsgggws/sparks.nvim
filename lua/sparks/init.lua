@@ -321,6 +321,7 @@ function M.status()
 		combo = state.combo_count,
 		heat = cooled_heat(uv.now()),
 		particles = #particles.particles,
+		companion = config.options.companion.enabled and require("sparks.companion").selected() or nil,
 	})
 end
 
@@ -624,9 +625,22 @@ function M.setup(options)
 			return { "stars", "sand", "assemble" }
 		end,
 	})
-	api.nvim_create_user_command("SparksCompanion", function()
-		require("sparks.companion").toggle()
-	end, { force = true })
+	api.nvim_create_user_command("SparksCompanion", function(args)
+		local companion = require("sparks.companion")
+		if args.args == "" then
+			companion.toggle()
+		elseif not companion.select(args.args) then
+			vim.notify("sparks.nvim: unknown zodiac '" .. args.args .. "'", vim.log.levels.WARN)
+		end
+	end, {
+		force = true,
+		nargs = "?",
+		complete = function()
+			local choices = { "random", "year" }
+			vim.list_extend(choices, require("sparks.zodiac").names())
+			return choices
+		end,
+	})
 	return M
 end
 

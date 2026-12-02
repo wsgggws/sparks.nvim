@@ -5,6 +5,13 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ## [Unreleased]
 
+### Zodiac companions
+
+- Twelve distinct printable-ASCII zodiac companions with idle, typing, and success poses.
+- Random selection once per Neovim process, with best-effort non-repetition across sessions;
+  Gregorian-year selection and fixed English/Chinese animal names are also supported.
+- Sprite-sized empty docks and the selected zodiac in `status().companion`.
+
 ### Added
 
 - New effects, edit feedback, built-in phrase scenes, companion, energy meter, transparent

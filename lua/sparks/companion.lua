@@ -3,6 +3,7 @@ local api = vim.api
 local clock = require("sparks.clock")
 local config = require("sparks.config")
 local uv = vim.uv or vim.loop
+local zodiac = require("sparks.zodiac")
 local win, buf, last_draw
 local active_at, success_at = -math.huge, -math.huge
 local namespace = api.nvim_create_namespace("sparks.companion")
@@ -26,11 +27,16 @@ function M.activity(success)
 	end
 end
 
+function M.selected()
+	return zodiac.choose(config.options.companion.zodiac)
+end
+
 function M.setup()
 	M.close()
 	if not config.options.companion.enabled or not config.options.enabled then
 		return
 	end
+	M.selected()
 	local last_update = -math.huge
 	clock.add("companion", function(_, elapsed)
 		if not config.options.enabled or not config.options.companion.enabled or vim.g.sparks_enabled == false then
@@ -63,19 +69,23 @@ function M.setup()
 			return
 		end
 		local now = uv.now()
-		local face = now - success_at < 1800 and "(^o^)"
-			or (now - active_at < 900 and (math.floor(elapsed * 5) % 2 == 0 and "(o.o)" or "(o_o)") or "(-.-)")
-		local lines = { " /\\_/\\ ", " " .. face .. " ", now - success_at < 1800 and "  / \\  " or "  z z  " }
-		local row = height - 3 - (now - success_at < 1800 and math.floor(elapsed * 5) % 2 or 0)
+		local mood = now - success_at < 1800 and "success" or (now - active_at < 900 and "active" or "idle")
+		local lines, sprite_width, sprite_height = zodiac.frame(M.selected(), mood, math.floor(elapsed * 5))
+		local col = width - sprite_width - 1
+		if col < 0 or height < sprite_height + 1 then
+			hide()
+			return
+		end
+		local row = height - sprite_height - (mood == "success" and math.floor(elapsed * 5) % 2 or 0)
 		local cells = require("sparks.window").content_cells(target)
 		local origin = vim.fn.win_screenpos(target)
 		local found
 		for candidate = row, 0, -1 do
 			local empty = true
-			for dy = 0, 2 do
+			for dy = 0, sprite_height - 1 do
 				local occupied = cells[origin[1] + candidate + dy] or {}
-				for dx = 0, 7 do
-					if occupied[origin[2] + width - 9 + dx] then
+				for dx = 0, sprite_width - 1 do
+					if occupied[origin[2] + col + dx] then
 						empty = false
 						break
 					end
@@ -97,9 +107,9 @@ function M.setup()
 			relative = "win",
 			win = target,
 			row = row,
-			col = width - 9,
-			width = 8,
-			height = 3,
+			col = col,
+			width = sprite_width,
+			height = sprite_height,
 			style = "minimal",
 			focusable = false,
 			zindex = 35,
@@ -141,6 +151,16 @@ function M.toggle()
 	config.options.companion.enabled = not config.options.companion.enabled
 	M.setup()
 	return config.options.companion.enabled
+end
+
+function M.select(value)
+	if not zodiac.valid(value) then
+		return false, "unknown_zodiac"
+	end
+	config.options.companion.zodiac = value
+	config.options.companion.enabled = true
+	M.setup()
+	return true
 end
 
 return M

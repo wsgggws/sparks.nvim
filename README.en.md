@@ -271,7 +271,7 @@ require("sparks").setup({
   phrases = { ["hello stars"] = "personal" },
   phrase_cooldown = 3000,
   projects = { ["~/work/demo"] = { preset = "streamer", position = "bottom-right" } },
-  companion = { enabled = true },
+  companion = { enabled = true, zodiac = "random" },
 })
 ```
 
@@ -313,6 +313,28 @@ enabled test-success integration. It defaults to on and keeps a lightweight
 clock job alive. Text/selection avoidance and whitespace emission apply to transparent
 particle overlays. Color fading uses finite highlight levels with a glyph fallback in
 non-truecolor terminals; transparent themes use `Normal`'s background or a light/dark fallback.
+
+The companion includes twelve **printable ASCII** zodiac sprites, each with idle,
+typing, and success expressions plus the existing success jump. Its dock adapts to
+the sprite's dimensions and avoids text and visual selections.
+
+```lua
+companion = { enabled = true, zodiac = "random" } -- Default: random once per Neovim process
+-- companion = { enabled = true, zodiac = "year" } -- Current local Gregorian year
+-- companion = { enabled = true, zodiac = "dragon" } -- Fixed animal; Chinese names also work
+```
+
+Supported names, in cycle order: `rat` (鼠), `ox` (牛), `tiger` (虎), `rabbit` (兔),
+`dragon` (龙), `snake` (蛇), `horse` (马), `goat` (羊), `monkey` (猴), `rooster` (鸡),
+`dog` (狗), and `pig` (猪).
+
+Random selection stays fixed across setup, window changes, and companion toggles.
+The previous choice is stored in `stdpath("state")/sparks/companion-zodiac` so successive
+sessions avoid repeating it when state storage is writable. Read-only storage does
+not prevent startup. `year` follows the local Gregorian year and changes on January 1,
+not Lunar New Year: 2026 is horse, 2027 is goat. `status().companion` reports the selected animal.
+Try `:SparksCompanion dragon`, `:SparksCompanion 龙`, `:SparksCompanion year`, or
+`:SparksCompanion random` to switch immediately. Without arguments it still toggles visibility.
 
 ## Disabling Features
 

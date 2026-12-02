@@ -7,6 +7,10 @@
 Physics-based typing feedback for Neovim. Particles can stay at the right edge or follow
 the cursor, inherit syntax colors, build combos, and celebrate editor events without blocking input.
 
+New effects, edit feedback, phrase scenes, companion, energy meter, and transparent
+avoidance are enabled out of the box. Each can be disabled explicitly. Placement
+still defaults to right-center; sound keeps its existing disabled default.
+
 [简体中文](README.md)
 
 ![sparks.nvim cursor particles](assets/demo.gif)
@@ -22,6 +26,8 @@ the cursor, inherit syntax colors, build combos, and celebrate editor events wit
 - Treesitter-aware colors, combos, heat levels, and optional screen shake.
 - Bounded particle count, adaptive overlay size, and a self-stopping render loop.
 - Optional cross-platform sound playback. Sound is disabled by default.
+- Signature fireworks, ripples, orbits, petals, text assembly, and deletion debris.
+- Interactive gallery, optional edit feedback, phrase scenes, project themes, and a companion.
 
 ## Requirements
 
@@ -78,7 +84,29 @@ require("sparks").setup({
 })
 ```
 
-Run `:SparksPreview` to cycle through every installed effect.
+Run `:SparksPreview` for the interactive gallery, or `:SparksTest` for an automatic tour.
+
+## Signature Effects and Gallery
+
+| Effect | Appearance |
+| --- | --- |
+| `firework` | Launch, burst, and fading embers |
+| `ripple` | Expanding ring |
+| `orbit` | Orbiting stars with a tangential release |
+| `sakura` | Swaying petals |
+| `constellation` | Particles assemble into `text`, hold, and scatter; supports Unicode |
+| `debris` | Falling text fragments, also used for single-line insert-mode deletions |
+
+```lua
+require("sparks").emit({ effect = "constellation", text = "SPARKS", throttle = false })
+require("sparks").play("celebrate")
+```
+
+In the gallery: `j/k` select, `Enter` replay, `p` preset, `l` placement, `+/-` particle
+budget, `[/]` duration, `</>` speed, `y` copy configuration, and `q`/`Esc` close.
+Closing restores the previous configuration. Merge copied settings into your existing
+options to retain personalized triggers. The gallery needs 60 columns and 20 rows;
+use `:SparksTest` in smaller windows.
 
 ## Configuration
 
@@ -97,12 +125,12 @@ require("sparks").setup({
   animation_fps = 30,
   max_particles = 180,
   particle_multiplier = 1,
-  default_effect = { "confetti", "sparkle", "snow", "rain", "fizz" },
+  default_effect = { "ripple", "sparkle", "orbit", "sakura", "confetti" },
 
   render = {
     radius = 6,
     avoid_completion_menu = true,
-    transparent = false, -- Fixed default; cursor placement defaults to true
+    transparent = true, -- Set false for an opaque overlay
     show_text = true, -- Fixed default; cursor placement defaults to false
     combo_position = "center", -- Cursor placement defaults to "top"; "none" hides it
     safe_radius = { x = 1, y = 0 }, -- Cursor mode only
@@ -144,11 +172,11 @@ require("sparks").setup({
   winblend = 0, -- Used by fixed positions, or when render.transparent is false
 
   integrations = {
-    save = { enabled = false, effect = "sparkle", intensity = 1 },
-    diagnostics_clear = { enabled = false, effect = "confetti", intensity = 2 },
+    save = { enabled = true, effect = "ripple", intensity = 1 },
+    diagnostics_clear = { enabled = true, effect = "firework", intensity = 2 },
     test_success = {
-      enabled = false,
-      effect = "fire",
+      enabled = true,
+      effect = "firework",
       intensity = 3,
       user_events = { "SparksTestSuccess" },
     },
@@ -156,13 +184,14 @@ require("sparks").setup({
 })
 ```
 
-`position` is the primary placement option. Fixed positions use an opaque overlay, show event
-text, center the combo, and honor `winblend`. `position = "cursor"` enables a transparent
-overlay, hides repeated input text, moves the combo to the top, and protects three cells on
+`position` is the primary placement option. Fixed positions use a transparent overlay,
+show event text, and center the combo. Set `render.transparent = false` to honor `winblend`.
+`position = "cursor"` hides repeated input text, moves the combo to the top, and protects three cells on
 the cursor row. `render.offset` affects cursor placement only; positive `x` moves right and
 positive `y` moves down. The legacy `render.mode = "cursor" | "corner"` interface remains
 accepted, but new configurations should use `position`. Mode-specific defaults are selected
 only when the corresponding render field is omitted; explicit render values always win.
+Legacy `render.mode = "corner"` keeps its opaque default; other placement modes default to transparent.
 
 Per-effect palettes accept Neovim highlight group names:
 
@@ -192,7 +221,7 @@ local accepted, reason = sparks.emit({
 ```
 
 `emit()` returns `true` when accepted. A rejected event returns `false` and one of
-`"disabled"`, `"excluded"`, `"throttled"`, or `"unknown_effect"`.
+`"disabled"`, `"excluded"`, `"throttled"`, `"unknown_effect"`, `"invalid_event"`, or `"invalid_window"`.
 
 Register a data-driven effect:
 
@@ -212,6 +241,95 @@ require("sparks").register_effect("comet", {
 Built-in effects are `confetti`, `explode`, `fire`, `fizz`, `heart`, `matrix`,
 `rain`, `snow`, and `sparkle`. The legacy personalized effects remain available
 for compatibility.
+The personalized `yueyue`, `manman`, `nghuhu`, and `shenyiao` effects retain their
+glyphs and palettes even at high combo heat. Existing trigger mappings remain valid.
+
+## Advanced Feedback and Personal Scenes
+
+These settings show new defaults and customization options; merge them into an existing configuration:
+
+```lua
+require("sparks").setup({
+  position = "right-center", -- Cursor following remains opt-in
+  speed = 1, -- Overall speed, 0.1 to 5
+  render = {
+    fade = true,
+    avoid_text = true,
+    avoid_selection = true,
+    prefer_whitespace = true,
+  },
+  performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
+  combo = { smooth = true, cooldown = 1800, meter = true },
+  feedback = { enabled = true, yank = true, paste = true, search = true, undo = true, duration = 300, max_cells = 2000 },
+  scenes = {
+    personal = {
+      { effect = "constellation", text = "♥" },
+      { delay = 1200, effect = "yueyue", intensity = 2 },
+      { delay = 500, effect = "heart" },
+    },
+  },
+  phrases = { ["hello stars"] = "personal" },
+  phrase_cooldown = 3000,
+  projects = { ["~/work/demo"] = { preset = "streamer", position = "bottom-right" } },
+  companion = { enabled = true },
+})
+```
+
+All four `feedback` operations default to on. They observe existing commands without
+replacing mappings: yank fades, normal-mode `p/P` sweeps, undo/redo pulses, and landing
+on a single-line search match pulses. Custom operations can use byte-based ranges:
+
+```lua
+require("sparks").highlight({
+  start = { 0, 0 }, -- Zero-based row and byte column
+  finish = { 0, 12 }, -- Exclusive end byte column
+  style = "pulse", -- fade, pulse, or sweep
+})
+```
+
+Scene `delay` values are milliseconds after the preceding step. A new scene replaces
+the previous one. Built-ins are `celebrate`, `love`, and `focus`. Their default phrase
+triggers are `:spark:`, `:love:`, and `:zen:` respectively. Providing
+`phrases` replaces this default map; an empty map disables phrase triggers. Detection
+observes normal typing; it ignores existing file content, paste, and macros. Moving,
+deleting, or replacing text breaks the sequence. Leaving the window, disabling Sparks,
+or calling `setup()` cancels pending scene steps.
+
+Project settings are resolved once at setup using the longest matching directory path;
+they override general options. Call `setup()` again after changing the working directory.
+`status()` reports combo, heat, particle count, smoothed frame cost, quality, and active
+jobs for statusline integrations. `combo.meter` enables an energy bar; milestone fireworks
+have a cooldown. `vim.g.sparks_enabled = false` and `vim.b.sparks_enabled = false` suppress
+global/buffer feedback, including forced events. `:SparksToggle` closes all animations.
+
+## Showcases and Companion
+
+`:SparksShowcase stars`, `sand`, or `assemble` animates a disposable copy of visible
+code, capped at 1,200 characters. The source, registers, and undo history remain intact.
+The showcase closes after four seconds or with `q`, `Esc`, or `Enter`.
+
+`:SparksCompanion` toggles a small idle companion. It reacts to typing and jumps on an
+enabled test-success integration. It defaults to on and keeps a lightweight
+clock job alive. Text/selection avoidance and whitespace emission apply to transparent
+particle overlays. Color fading uses finite highlight levels with a glyph fallback in
+non-truecolor terminals; transparent themes use `Normal`'s background or a light/dark fallback.
+
+## Disabling Features
+
+```lua
+opts = {
+  feedback = { enabled = false }, -- Or disable individual yank/paste/search/undo flags
+  phrases = {},
+  companion = { enabled = false },
+  combo = { meter = false },
+  integrations = {
+    save = { enabled = false },
+    diagnostics_clear = { enabled = false },
+    test_success = { enabled = false },
+  },
+  -- Keep your existing triggers here.
+}
+```
 
 ## Integrations
 
@@ -229,22 +347,30 @@ Runner integrations can fire that event after a successful result. They can also
 ## Commands
 
 - `:SparksToggle` enables or disables all feedback and immediately closes the overlay.
-- `:SparksTest` and `:SparksPreview` cycle through registered effects.
+- `:SparksTest` cycles through registered effects.
+- `:SparksPreview` opens the interactive gallery.
+- `:SparksScene {name}` plays a named scene.
+- `:SparksShowcase [stars|sand|assemble]` starts a read-only showcase.
+- `:SparksCompanion` toggles the idle companion.
 - `:checkhealth sparks` checks compatibility, sound, colors, and render budget.
 
 See `:help sparks` for the complete reference.
 
 ## Performance
 
-The render loop exists only while feedback is visible. Particle count is bounded by
-`max_particles`; cursor colors are cached; namespace allocation and shell invocation
-are kept out of the frame loop. Run the public-interface benchmark with:
+Animations share one clock that stops when there are no jobs. Display FPS does not
+change physical speed; legacy effect `life` and `update` retain a 30 Hz reference.
+Particle count is bounded by `max_particles`, overloaded frames reduce new emissions,
+and at most one frame callback is queued. Cursor colors and text geometry are cached.
+Run both event-admission and frame-pipeline benchmarks with:
 
 ```sh
 make benchmark
 ```
 
-Set `SPARKS_BENCH_MAX_MS` in CI when a machine-specific regression budget is useful.
+The frame benchmark includes update, grid generation, text avoidance, and Neovim API
+submission, reporting p50/p95/max. It does not measure terminal presentation latency.
+Use `SPARKS_BENCH_MAX_MS` for admission and `SPARKS_FRAME_MAX_MS` for frame p95 budgets.
 The recorded methodology and baseline are in [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Development

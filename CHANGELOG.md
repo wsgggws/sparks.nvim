@@ -3,6 +3,28 @@
 All notable changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The stable public interface follows semantic versioning from 1.0.0 onward.
 
+## [Unreleased]
+
+### Added
+
+- New effects, edit feedback, built-in phrase scenes, companion, energy meter, transparent
+  avoidance, and editor integrations are enabled out of the box with explicit opt-outs.
+- Launch/burst fireworks, ripples, orbital stars, petals, Unicode text assembly, and deletion debris.
+- Interactive `:SparksPreview` gallery with preset/placement/speed tuning and copyable configuration.
+- Optional yank, paste, undo/redo, and search range feedback without remapping user keys.
+- Named scenes, normal-typing phrase triggers, project overrides, combo status and energy meter.
+- Read-only `stars`, `sand`, and `assemble` showcases and an optional idle companion.
+- Shared bounded animation scheduling, adaptive emission budgets, finite color fades, text/selection
+  avoidance, whitespace emission, and a frame-pipeline performance benchmark.
+- Feature regression tests covering frame rates, custom effects, all personalized mappings,
+  budgets, gallery cleanup, edit feedback, scenes, project settings, and read-only showcases.
+
+### Fixed
+
+- Animation physics and lifetimes no longer depend on display FPS; legacy custom updates use 30 Hz.
+- Combo heat cannot overwrite the personalized effects' palettes or glyphs.
+- Disabled animations, replaced scenes, and closed previews cannot leave pending timers running.
+
 ## [1.0.0] - 2026-09-09
 
 ### Added

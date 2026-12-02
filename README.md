@@ -7,6 +7,9 @@
 基于物理粒子的 Neovim 输入反馈插件。动画可以固定在右侧或跟随真实光标，继承当前
 语法颜色，支持 Combo、编辑器事件反馈和用户自定义特效，同时不会阻塞输入。
 
+默认开启新动画、编辑反馈、短语彩蛋、小精灵、能量条和透明避让，安装后即可体验。
+每项都可显式关闭；默认位置仍为右中，声音沿用默认关闭。
+
 [English](README.en.md)
 
 ![sparks.nvim 光标粒子演示](assets/demo.gif)
@@ -21,6 +24,8 @@
 - 可在保存、诊断错误清零、测试成功时触发反馈。
 - Treesitter 智能着色、Combo 热度、屏幕震动和跨平台可选音效。
 - 自适应窗口尺寸、粒子数量上限和自动停止的渲染循环。
+- 烟花、涟漪、星轨、樱花、聚字与删除碎屑，以及可交互的效果画廊。
+- 可选的复制、粘贴、撤销和搜索反馈，短语彩蛋、项目主题与待机小精灵。
 
 ## 要求与安装
 
@@ -75,7 +80,28 @@ require("sparks").setup({
 })
 ```
 
-运行 `:SparksPreview` 可以依次预览全部已注册特效。
+运行 `:SparksPreview` 打开交互画廊；`:SparksTest` 仍可依次播放全部已注册特效。
+
+## 新动画与效果画廊
+
+| 效果名 | 表现 |
+| --- | --- |
+| `firework` | 升起、绽放、余烬渐隐 |
+| `ripple` | 向外扩散的细光环 |
+| `orbit` | 星点绕行，再沿切线散开 |
+| `sakura` | 横向摇摆的花瓣 |
+| `constellation` | 散点汇成 `text` 中的文字，再散开，支持中文 |
+| `debris` | 文字碎屑下落；输入模式删除反馈会使用实际删掉的字符 |
+
+```lua
+require("sparks").emit({ effect = "constellation", text = "玥", throttle = false })
+require("sparks").play("celebrate")
+```
+
+画廊使用 `j/k` 选择效果、`Enter` 重播、`p` 切换预设、`l` 切换位置、`+/-` 调整粒子上限、
+`[/]` 调整时长、`</>` 调整速度、`y` 复制配置、`q` 或 `Esc` 退出。预览只临时调整参数，
+退出后恢复原配置，复制的配置可手动并入自己的 `opts`，不用替换私人 `triggers`。
+画廊需要至少 60 列、20 行；小窗口可使用 `:SparksTest`。
 
 ## 常用配置
 
@@ -93,12 +119,12 @@ require("sparks").setup({
   animation_fps = 30,
   max_particles = 180,
   particle_multiplier = 1,
-  default_effect = { "confetti", "sparkle", "snow", "rain", "fizz" },
+  default_effect = { "ripple", "sparkle", "orbit", "sakura", "confetti" },
 
   render = {
     radius = 6,
     avoid_completion_menu = true,
-    transparent = false, -- 固定位置默认 false；光标模式默认 true
+    transparent = true, -- 默认开启；false 可恢复不透明浮窗
     show_text = true, -- 固定位置默认 true；光标模式默认 false
     combo_position = "center", -- 光标模式默认 top；none 表示隐藏
     safe_radius = { x = 1, y = 0 }, -- 仅用于光标模式
@@ -140,11 +166,11 @@ require("sparks").setup({
   winblend = 0, -- 固定位置或 transparent=false 时生效
 
   integrations = {
-    save = { enabled = false, effect = "sparkle", intensity = 1 },
-    diagnostics_clear = { enabled = false, effect = "confetti", intensity = 2 },
+    save = { enabled = true, effect = "ripple", intensity = 1 },
+    diagnostics_clear = { enabled = true, effect = "firework", intensity = 2 },
     test_success = {
-      enabled = false,
-      effect = "fire",
+      enabled = true,
+      effect = "firework",
       intensity = 3,
       user_events = { "SparksTestSuccess" },
     },
@@ -152,12 +178,14 @@ require("sparks").setup({
 })
 ```
 
-`position` 是主要位置配置。固定位置默认使用不透明浮窗、显示事件文字、居中显示
-Combo，并使用 `winblend`。设置 `position = "cursor"` 后会自动启用透明背景、隐藏
+`position` 是主要位置配置。固定位置默认使用透明浮窗、显示事件文字、居中显示
+Combo。设置 `render.transparent = false` 后使用 `winblend` 控制不透明度。
+设置 `position = "cursor"` 后会隐藏
 重复输入字符、把 Combo 放在顶部，并保护光标行中央的三个单元。`render.offset` 只
 作用于光标模式，正数 `x` 向右、正数 `y` 向下。旧的
 `render.mode = "cursor" | "corner"` 仍兼容，但新配置建议统一使用 `position`。只有未
 显式配置对应 render 字段时才会使用模式默认值；显式配置始终优先。
+旧的 `render.mode = "corner"` 保留不透明默认值，其余位置默认透明。
 
 每种效果的配色可以使用任意 Neovim 高亮组：
 
@@ -185,7 +213,7 @@ local accepted, reason = require("sparks").emit({
 ```
 
 成功时返回 `true`；拒绝时返回 `false`，原因是 `disabled`、`excluded`、
-`throttled` 或 `unknown_effect`。
+`throttled`、`unknown_effect`、`invalid_event` 或 `invalid_window`。
 
 注册数据驱动特效：
 
@@ -205,6 +233,106 @@ require("sparks").register_effect("comet", {
 内置效果包括 `confetti`、`explode`、`fire`、`fizz`、`heart`、`matrix`、
 `rain`、`snow` 和 `sparkle`。个性化效果 `yueyue`、`manman`、`nghuhu` 和
 `shenyiao` 仍然可用，以保证旧配置和彩蛋兼容。
+这四种效果的字符和配色不会被 Combo 热度覆盖，原有 `triggers` 可直接继续使用。
+
+## 进阶配置与个人场景
+
+以下展示新功能的默认值和自定义方式，可合并到已有 `opts`，无需删除原来的私人映射。
+
+```lua
+require("sparks").setup({
+  position = "right-center", -- 跟随光标仍需显式设置为 cursor
+  speed = 1, -- 0.1 到 5，整体动画速度，默认 1
+  render = {
+    fade = true, -- 颜色渐隐；非真彩色终端保留字符退化方案
+    avoid_text = true, -- 透明浮窗中避开正文的非空字符
+    avoid_selection = true, -- 透明浮窗中保护可见选区
+    prefer_whitespace = true, -- 透明浮窗优先从邻近空白处发射
+  },
+  performance = {
+    adaptive = true,
+    frame_budget_ms = 8, -- 整个动画时钟的平均处理预算
+    min_quality = 0.25, -- 超预算时减少新发射数量，恢复后渐增
+  },
+  combo = { smooth = true, cooldown = 1800, meter = true },
+  feedback = {
+    enabled = true,
+    yank = true,
+    paste = true,
+    search = true,
+    undo = true,
+    duration = 300,
+    max_cells = 2000,
+  },
+  scenes = {
+    my_easter_egg = {
+      { effect = "constellation", text = "玥" },
+      { delay = 1200, effect = "yueyue", intensity = 2 },
+      { delay = 500, effect = "heart" },
+    },
+  },
+  phrases = { ["想你了"] = "my_easter_egg" },
+  phrase_cooldown = 3000,
+  projects = {
+    ["~/work/demo"] = { preset = "streamer", position = "bottom-right" },
+  },
+  companion = { enabled = true },
+})
+```
+
+`feedback` 四项默认都开启；复制淡出、粘贴扫光、搜索脉冲和撤销脉冲不覆盖用户的按键映射。
+粘贴反馈观察普通模式的 `p/P`，撤销反馈观察 undo tree，搜索反馈针对光标落到的单行匹配。
+其他插件或自定义粘贴命令可主动调用 `highlight()`：
+
+```lua
+require("sparks").highlight({
+  start = { 0, 0 }, -- 0 起始行号、字节列
+  finish = { 0, 12 }, -- 结束字节列不包含在范围内
+  style = "pulse", -- fade、pulse 或 sweep
+})
+```
+
+场景按顺序播放，`delay` 是距离前一步的毫秒数；新场景替换旧场景。
+内置 `celebrate`、`love`、`focus`，可通过 `:SparksScene celebrate` 播放。
+默认输入 `:spark:`、`:love:`、`:zen:` 分别触发这三个场景。配置 `phrases` 会替换默认短语表，
+配置为空表 `{}` 则关闭所有短语彩蛋。
+短语只观察正常输入，不读取已有文件内容；移动光标、删除或替换会中断短语匹配，粘贴和宏不触发。
+切换窗口、禁用或重新 `setup()` 会取消未播放的步骤。
+`projects` 在 `setup()` 时按当前工作目录选择最长匹配路径，项目配置优先；切换工作目录后需重新调用 `setup()`。
+
+`require("sparks").status()` 返回 Combo、热度、粒子数量、帧耗时、质量和活动任务数，
+可供 lualine 等状态栏读取。`combo.meter` 打开小能量条；里程碑烟花有冷却期。
+设置 `vim.g.sparks_enabled = false` 或 `vim.b.sparks_enabled = false` 可全局或按 buffer 暂停反馈，
+`force = true` 也不会绕过这两个开关。`:SparksToggle` 会立即关闭全部动画。
+
+## 展示模式与小精灵
+
+- `:SparksShowcase stars`：可见代码的星河散动。
+- `:SparksShowcase sand`：字符像沙粒落下。
+- `:SparksShowcase assemble`：字符散开后重新聚合。
+- `:SparksCompanion`：切换右下角小精灵，输入时活跃，已启用的测试成功集成会让它跳跃。
+
+展示模式只绘制可见内容的临时副本，最多 1200 个字符，不改原文件、寄存器和撤销历史。
+4 秒后自动结束，也可用 `q`、`Esc` 或 `Enter` 退出。小精灵默认开启，会保留一个低工作量的时钟任务。
+
+## 按需关闭
+
+不需要某项功能时可显式关闭，例如：
+
+```lua
+opts = {
+  feedback = { enabled = false }, -- 或只关闭 yank/paste/search/undo 中的一项
+  phrases = {},
+  companion = { enabled = false },
+  combo = { meter = false },
+  integrations = {
+    save = { enabled = false },
+    diagnostics_clear = { enabled = false },
+    test_success = { enabled = false },
+  },
+  -- 你原有的 triggers 继续保留在这里
+}
+```
 
 ## 编辑器集成
 
@@ -221,21 +349,30 @@ vim.api.nvim_exec_autocmds("User", { pattern = "SparksTestSuccess" })
 ## 命令
 
 - `:SparksToggle`：启用或禁用全部反馈；禁用时立即关闭浮窗。
-- `:SparksTest` / `:SparksPreview`：依次预览所有已注册特效。
+- `:SparksTest`：依次播放所有已注册特效。
+- `:SparksPreview`：打开效果画廊并复制配置。
+- `:SparksScene {name}`：播放内置或自定义场景。
+- `:SparksShowcase [stars|sand|assemble]`：独立只读展示。
+- `:SparksCompanion`：切换待机小精灵。
 - `:checkhealth sparks`：检查版本、声音驱动、着色能力和渲染预算。
 
 完整帮助见 `:help sparks`。
 
 ## 性能
 
-渲染循环仅在动画可见时运行。粒子数量受 `max_particles` 限制，光标颜色会被缓存，
-命名空间分配和外部声音命令不会进入逐帧循环。运行公共接口基准：
+所有动画共享一个时钟，没有活动任务时自动停止。物理更新与显示帧率分离，旧自定义效果的
+`life` 和 `update` 仍以 30 Hz 为基准。粒子数量受 `max_particles` 限制；慢帧时优先减少新粒子，
+同一时刻最多排队一个帧回调。光标颜色与正文几何会缓存，颜色渐隐使用有限等级高亮。
+透明主题的渐隐使用 `Normal` 背景色，未定义时使用明暗主题的后备色。
+运行基准：
 
 ```sh
 make benchmark
 ```
 
-CI 可以通过 `SPARKS_BENCH_MAX_MS` 设置与机器性能对应的回归阈值。测试方法和基准结果
+基准分别报告事件提交时间与逐帧处理的 p50/p95/max，后者包含更新、网格、正文避让与
+Neovim 绘制提交，不包含终端实际呈现延迟。CI 可以设置 `SPARKS_BENCH_MAX_MS`（事件处理）
+和 `SPARKS_FRAME_MAX_MS`（帧耗时 p95）作为机器相关阈值。测试方法和基准结果
 记录在 [BENCHMARKS.md](BENCHMARKS.md)。
 
 ## 开发

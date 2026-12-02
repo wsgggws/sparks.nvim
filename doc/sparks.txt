@@ -11,7 +11,8 @@ CONTENTS                                                     *sparks-contents*
 6. Custom effects .................................. |sparks-custom-effects|
 7. Integrations ...................................... |sparks-integrations|
 8. Commands ................................................ |sparks-commands|
-9. Health and performance ............................... |sparks-health|
+9. Scenes, feedback, and gallery ......................... |sparks-experience|
+10. Health and performance ............................... |sparks-health|
 
 =============================================================================
 INTRODUCTION                                                       *sparks*
@@ -22,6 +23,7 @@ default. Neovim 0.10 or newer is required.
 
 Treesitter parsers and sound players are optional. Without a parser, Sparks
 uses fallback highlight groups. Sound is disabled by default.
+New visual features are enabled by default and can be explicitly disabled.
 
 =============================================================================
 SETUP                                                        *sparks-setup*
@@ -90,7 +92,8 @@ render.avoid_completion_menu ~
 
 render.transparent ~
     Make empty overlay cells transparent while keeping particle cells opaque.
-    Defaults to true in cursor mode and false in fixed mode. When false, the
+    Defaults to true. Legacy explicit render.mode="corner" keeps its opaque
+    default. When false, the
     top-level `winblend` value is used. An explicit value overrides the
     mode-specific default.
 
@@ -117,6 +120,10 @@ render.offset ~
 
 duration ~
     Particle lifetime in milliseconds. Default: 1200.
+
+speed ~
+    Overall animation time scale from 0.1 to 5. Default: 1. FPS changes display
+    smoothness; speed changes both motion and lifetime.
 
 animation_fps ~
     Render frequency from 1 through 120. Default: 30.
@@ -199,6 +206,7 @@ emit({event})                                           *sparks.emit()*
       intensity    Positive multiplier for the particle count.
       force        Bypass buffer and activity exclusions.
       throttle     Set false to bypass event throttling.
+      win          Optional valid target window (for plugin integrations).
 
     Returns true when accepted. Rejection returns false plus one of:
 
@@ -206,6 +214,8 @@ emit({event})                                           *sparks.emit()*
       "excluded"       The buffer or current activity is excluded.
       "throttled"      The event arrived inside the throttle interval.
       "unknown_effect" The requested effect is not registered.
+      "invalid_event"  Malformed text, event, or intensity.
+      "invalid_window" The requested target window is invalid.
 
     Example: >lua
 
@@ -300,12 +310,125 @@ COMMANDS                                                  *sparks-commands*
     Toggle the master switch and report the new state.
 
 :SparksTest                                                   *:SparksTest*
+    Cycle through every registered effect. The tour is canceled on disable,
+    setup, or leaving its window.
+
 :SparksPreview                                             *:SparksPreview*
-    Cycle through every registered effect.
+    Open the interactive gallery (minimum 60 columns, 20 rows). j/k select,
+    Enter replays, p changes preset, l changes placement, +/- changes particle
+    budget, [/] changes duration, </> changes speed, y copies configuration to
+    the unnamed register (and clipboard if available), q/Esc exits. Original
+    options are restored when the gallery closes. Merge copied settings into
+    existing options to retain personalized triggers.
+
+:SparksScene {name}                                         *:SparksScene*
+    Play a named scene. Built-ins: celebrate, love, focus. Supports completion.
+
+:SparksShowcase [stars|sand|assemble]                     *:SparksShowcase*
+    Animate a read-only copy of visible code (up to 1200 characters). Default:
+    stars. Source text, registers, and undo history are preserved. Automatically
+    closes after four seconds; q/Esc/Enter also exit.
+
+:SparksCompanion                                         *:SparksCompanion*
+    Toggle a bottom-right idle companion. Typing activates it; an enabled
+    test-success integration makes it jump. Defaults to on.
 
 :checkhealth sparks
     Check the Neovim version, configuration, sound player, Treesitter capture
     support, and render budget.
+
+=============================================================================
+SCENES, FEEDBACK, AND GALLERY                            *sparks-experience*
+
+Additional built-in effects: firework (launch/burst/embers), ripple (ring),
+orbit (orbital stars), sakura (petals), constellation (assemble event.text),
+and debris (text fragments). Personalized yueyue, manman, nghuhu, and shenyiao
+retain their palettes and characters even under combo heat.
+
+New default flags and customization examples: >lua
+
+    require("sparks").setup({
+      render = {
+        fade = true,
+        avoid_text = true,
+        avoid_selection = true,
+        prefer_whitespace = true,
+      },
+      performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
+      combo = { smooth = true, cooldown = 1800, meter = true },
+      feedback = {
+        enabled = true, yank = true, paste = true, undo = true, search = true,
+        duration = 300, max_cells = 2000,
+      },
+      scenes = {
+        personal = {
+          { effect = "constellation", text = "SPARKS" },
+          { delay = 1200, effect = "firework", intensity = 2 },
+        },
+      },
+      phrases = { ["hello stars"] = "personal" },
+      phrase_cooldown = 3000,
+      projects = { ["~/work/demo"] = { preset = "streamer" } },
+      companion = { enabled = true },
+    })
+<
+Text and selection avoidance apply to transparent overlays. Text geometry uses
+screen positions and byte columns to handle tabs and wide characters. Empty
+space can be preferred as an emission origin. Color fading uses finite cached
+highlight levels, blending toward Normal's background (light/dark fallback
+when absent). Non-truecolor terminals use character fading instead.
+
+The adaptive budget reduces NEW emissions under load and recovers gradually;
+it never exceeds max_particles. Milestone fireworks obey combo.cooldown (ms).
+combo.meter draws an optional energy bar. Combo heat cools after inactivity.
+
+Feedback observes edits without remapping keys. Yank fades, normal-mode p/P
+paste sweeps, undo/redo pulses, and single-line search destinations pulse.
+Each buffer has at most one feedback task; edits cancel stale highlights.
+Custom integrations can call |sparks.highlight()|.
+All operations default to on. Set feedback.enabled=false to disable all range
+feedback, or turn off individual operation flags.
+
+Scene delay is milliseconds after the preceding step (first step: after start).
+Maximum 32 steps, 10000ms per delay, intensity 0..10. A new scene replaces the
+previous scene. Switching windows or buffers, disable, and setup cancel steps.
+Phrases are suffix matches of normal input, not searches through existing file
+content. Longest match wins; paste and macros are ignored. Movement, deletion,
+and replacement interrupt matching. No typed text is persisted to disk.
+Default phrase map: :spark: -> celebrate, :love: -> love, :zen: -> focus.
+Supplying phrases replaces the map; phrases={} disables phrase matching.
+
+Project overrides resolve at setup using the longest directory match and take
+precedence over general options. Call setup again after changing directories.
+
+vim.g.sparks_enabled and vim.b.sparks_enabled may be set to false to suppress
+global/buffer feedback; force does not bypass them. Use :SparksToggle for
+immediate cleanup. An enabled companion keeps a lightweight clock job alive.
+companion.enabled=false disables it; combo.meter=false hides the energy bar.
+Save, diagnostics-clear, and test-success integrations default to enabled;
+set each integrations entry's enabled flag to false to disable it.
+
+play(name)                                                   *sparks.play()*
+    Play a named scene. Returns true, or false and a rejection reason.
+
+highlight(range)                                        *sparks.highlight()*
+    Animate a buffer range without changing text. start and finish are pairs
+    of zero-based row and byte column; finish is exclusive. Optional buf,
+    duration (ms), group, style (fade/pulse/sweep). Returns true, or false and
+    a rejection reason. Example: >lua
+
+    require("sparks").highlight({
+      start = { 0, 0 }, finish = { 0, 12 }, style = "pulse",
+    })
+<
+status()                                                   *sparks.status()*
+    Returns a snapshot: enabled, combo, heat (0..1), particles, frame_ms
+    (smoothed CPU cost), quality (0..1), frames, coalesced, and jobs. Suitable
+    for a statusline; never returns mutable internal animation state.
+
+stop()                                                       *sparks.stop()*
+    Cancel the particle animation, scene, and automatic tour. Companion and
+    range highlights are independent; disable() closes all animations.
 
 =============================================================================
 HEALTH AND PERFORMANCE                                      *sparks-health*
@@ -314,7 +437,11 @@ Run: >vim
 
     :checkhealth sparks
 <
-The animation loop stops when no particle or center text remains. The particle
+One timer drives all animations and stops when there are no active jobs.
+At most one scheduled frame callback is pending. Particle physics are based
+on elapsed time, with a 30 Hz reference for legacy custom update functions
+and life values. Higher display FPS interpolates ordinary particle positions.
+New signature trajectories are analytic. The particle
 budget is bounded by `max_particles`. Treesitter capture results are cached by
 buffer, changedtick, and cursor position. Sound processes receive argument
 arrays and never execute a shell command assembled from a file path.
@@ -324,6 +451,9 @@ Repository benchmark: >sh
     make benchmark
 <
 Set SPARKS_BENCH_MAX_MS to turn the local benchmark into a machine-specific
-regression assertion.
+admission regression assertion. A second scope measures frame update, grid,
+avoidance, and Neovim buffer/extmark submission (p50/p95/max). Set
+SPARKS_FRAME_MAX_MS to cap frame p95. Neither scope measures actual terminal
+presentation latency. :checkhealth sparks includes recent frame telemetry.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

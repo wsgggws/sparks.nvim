@@ -1,4 +1,7 @@
+:SparksCompanion	sparks.txt	/*:SparksCompanion*
 :SparksPreview	sparks.txt	/*:SparksPreview*
+:SparksScene	sparks.txt	/*:SparksScene*
+:SparksShowcase	sparks.txt	/*:SparksShowcase*
 :SparksTest	sparks.txt	/*:SparksTest*
 :SparksToggle	sparks.txt	/*:SparksToggle*
 sparks	sparks.txt	/*sparks*
@@ -6,6 +9,7 @@ sparks-commands	sparks.txt	/*sparks-commands*
 sparks-config	sparks.txt	/*sparks-config*
 sparks-contents	sparks.txt	/*sparks-contents*
 sparks-custom-effects	sparks.txt	/*sparks-custom-effects*
+sparks-experience	sparks.txt	/*sparks-experience*
 sparks-health	sparks.txt	/*sparks-health*
 sparks-integrations	sparks.txt	/*sparks-integrations*
 sparks-interface	sparks.txt	/*sparks-interface*
@@ -14,8 +18,12 @@ sparks-setup	sparks.txt	/*sparks-setup*
 sparks.disable()	sparks.txt	/*sparks.disable()*
 sparks.emit()	sparks.txt	/*sparks.emit()*
 sparks.enable()	sparks.txt	/*sparks.enable()*
+sparks.highlight()	sparks.txt	/*sparks.highlight()*
+sparks.play()	sparks.txt	/*sparks.play()*
 sparks.register_effect()	sparks.txt	/*sparks.register_effect()*
 sparks.setup()	sparks.txt	/*sparks.setup()*
+sparks.status()	sparks.txt	/*sparks.status()*
+sparks.stop()	sparks.txt	/*sparks.stop()*
 sparks.toggle()	sparks.txt	/*sparks.toggle()*
 sparks.txt	sparks.txt	/*sparks.txt*
 sparks.version	sparks.txt	/*sparks.version*

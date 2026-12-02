@@ -616,6 +616,12 @@ test("all twelve zodiac sprites use printable ASCII and animate without resizing
 	local seen = {}
 	for _, name in ipairs(names) do
 		local idle, width, height = zodiac.frame(name, "idle")
+		local touches_left, touches_right = false, false
+		for _, line in ipairs(idle) do
+			touches_left = touches_left or line:sub(1, 1) ~= " "
+			touches_right = touches_right or line:sub(-1) ~= " "
+		end
+		assert(touches_left and touches_right, name .. " reports padding as sprite width")
 		local signature = table.concat(idle, "\n")
 		assert(not seen[signature], "duplicate zodiac sprite: " .. name)
 		seen[signature] = true
@@ -708,7 +714,7 @@ test("fixed Chinese and English selections render the requested zodiac at its ac
 						eq(expected, api.nvim_buf_get_lines(buf, 0, -1, false))
 						eq(width, api.nvim_win_get_width(win))
 						eq(height, api.nvim_win_get_height(win))
-						eq(math.max(0, api.nvim_win_get_width(0) - width * 2 - 3), api.nvim_win_get_config(win).col)
+						eq(math.max(0, api.nvim_win_get_width(0) - width * 2 - 1), api.nvim_win_get_config(win).col)
 						return true
 					end
 				end
@@ -740,7 +746,8 @@ test("the left-shifted large companion stays inside a narrow split", function()
 	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
 	vim.cmd("vsplit")
 	local target = api.nvim_get_current_win()
-	api.nvim_win_set_width(target, 25)
+	local _, sprite_width = require("sparks.zodiac").frame("horse", "idle")
+	api.nvim_win_set_width(target, sprite_width + 3)
 	local ok, err = xpcall(function()
 		setup({ companion = { enabled = true, zodiac = "horse" } })
 		local namespace = api.nvim_get_namespaces()["sparks.companion"]

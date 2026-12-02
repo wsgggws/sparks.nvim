@@ -317,9 +317,10 @@ non-truecolor terminals; transparent themes use `Normal`'s background or a light
 The companion includes twelve **printable ASCII** zodiac sprites, each with idle,
 typing, and success expressions plus the existing success jump. Its dock adapts to
 the sprite's dimensions and avoids text and visual selections. Each animal has its
-own 6–7 line silhouette with characteristic ears, horns, stripes, coils, hooves, or
-snout; see the [ASCII catalog](docs/companions.md). The dock moves one sprite width
-plus two cells left from its previous right-edge position, clamped to the window.
+own detailed 9–12 line silhouette with characteristic ears, horns, face, body, legs,
+and tail, including an armoured warhorse and a compact airborne Chinese dragon;
+see the [ASCII catalog](docs/companions.md). The dock moves exactly one
+sprite width left from its original right-edge position, clamped to the window.
 
 ```lua
 companion = { enabled = true, zodiac = "random" } -- Default: random once per Neovim process

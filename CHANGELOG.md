@@ -7,8 +7,10 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Zodiac companions
 
-- Redrawn as distinct 6-7 line animal silhouettes with species-specific eye animation
-  and an ASCII catalog; companions sit one sprite width plus two cells further left.
+- Redrawn as detailed 9-12 line animal silhouettes with species-specific eye animation
+  and an ASCII catalog; companions sit exactly one sprite width further left.
+- Refined rat, ox, tiger, and goat side profiles, an armoured warhorse, and a compact
+  airborne Chinese dragon (36 columns by 11 rows).
 
 - Twelve distinct printable-ASCII zodiac companions with idle, typing, and success poses.
 - Random selection once per Neovim process, with best-effort non-repetition across sessions;

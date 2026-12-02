@@ -34,11 +34,11 @@ local sprites = {
 		[[      \          /]],
 		[[       \__    __/]],
 		[[        __\__/__              __________]],
-		[[       /  {eye}     \{ear}_.-----'          `.]],
+		[[       /  {eye}     \(__)_.-----'          `.]],
 		[[      /    ___                           \__]],
 		[[     |    (o o)                           |  \]],
-		[[      \_______/|         ____      ___    |   )]],
-		[[               |        /    \    /   |   |  /]],
+		[[      {jaw}|         ____      ___    |   )]],
+		[[     {grass}     |        /    \    /   |   |  /]],
 		[[               |   |   /      |   |   |  /]],
 		[[               |___|__/       |___|___|/]],
 		[[               /_/ /_/        /_/ /_/]],
@@ -70,17 +70,17 @@ local sprites = {
 		[[       (_/|_______|\_)]],
 	},
 	dragon = {
-		[[         \|/  \|/]],
-		[[   ___..-' {eye}   `-.]],
-		[[  <___  .----.  _/]],
-		[[      \_\/\_/ /   _..------------.]],
-		[[        {whisker} / /_.-' /\/\/\/\/\   `-.]],
-		[[         \/ /   _/            \_    _>]],
-		[[         / /_.-' __..---------'_.-']],
-		[[     ___/ /__/\_/  /        _.-']],
-		[[    <____/ <__/   <__/     \___>]],
-		[[       .--.                 .--.]],
-		[[      (____)               (____)]],
+		[[                         _/\_]],
+		[[         \|/ \|/    _..--'    `-._]],
+		[[   ___..-' {eye}  `-..' /\/\/\    `-._/\]],
+		[[  <___  .----.  _.-'      `-.       _>]],
+		[[      \_\/\_/ /             `--._.-']],
+		[[        {whisker} / /     __        __]],
+		[[         \/ /__/\_/ /    __/ /]],
+		[[     ___/ / <__/ <__/  _/ / /]],
+		[[    <____/           <__/<_/]],
+		[[          --->                  --->]],
+		[[  __(_ _)____(_ _)____(_ _)__]],
 	},
 	snake = {
 		[[                 ______]],
@@ -102,12 +102,12 @@ local sprites = {
 		[[      _/    .---' ;;]],
 		[[     (___.-'    /;;____]],
 		[[           /   /       `-.]],
-		[[       ___/   /           \    _,]],
-		[[      /                   |__//]],
-		[[      |     __________    |]],
-		[[      |    /|        |   /|]],
-		[[      |   | |        |  | |]],
-		[[     /____|/_/      /___|/_/]],
+		[[          /   /           \    _,]],
+		[[         /                 |__//]],
+		[[         |    __________   |]],
+		[[         |   /|        |  /|]],
+		[[         |  | |        | | |]],
+		[[        /___|/_/      /__|/_/]],
 	},
 	goat = {
 		[[           __.--.__]],
@@ -125,14 +125,14 @@ local sprites = {
 	},
 	monkey = {
 		[[         .-""""""-.]],
-		[[       .'  .----.  `.]],
-		[[      /   /      \   \]],
-		[[  .--|   | {left}    {right} |   |--.]],
-		[[ (   |   |   __   |   |   )]],
-		[[  `--\    \ (__) /    /--']],
-		[[      `.   `----'   .']],
-		[[        `-.______.-']],
-		[[        /|       |\____]],
+		[[    {scratch}.'  .----.  `.]],
+		[[   /  /   /      \   \]],
+		[[  /--|   | {left}    {right} |   |--.]],
+		[[ |   |   |   __   |   |   )]],
+		[[| `--\    \ (__) /    /--']],
+		[[\     `.   `----'   .']],
+		[[ `--.   `-.______.-']],
+		[[     `--/|       |\____]],
 		[[       (_|_______|_)   @]],
 	},
 	rooster = {
@@ -157,7 +157,7 @@ local sprites = {
 		[[    \ \_/ /     \ \_/ /]],
 		[[     \___|   Y   |___/]],
 		[[         \  ___  /]],
-		[[          \ {pant} /]],
+		[[          \ \_/ /]],
 		[[          /`---'\]],
 		[[         /|     |\]],
 		[[        (_|_____|_)]],
@@ -235,6 +235,7 @@ function M.choose(value, year)
 end
 
 local bounds = {}
+local canvas
 
 local function pose(name, mood, phase)
 	local lines = vim.deepcopy(assert(sprites[name], "unknown zodiac: " .. tostring(name)))
@@ -251,10 +252,10 @@ local function pose(name, mood, phase)
 	return lines
 end
 
-function M.frame(name, mood, phase)
-	phase = math.floor(phase or 0) % 4
-	-- Use the union of all poses: moving ears/tails must never move the dock.
-	if not bounds[name] then
+local function measure()
+	canvas = { width = 0, height = 0 }
+	-- One canvas for all species and poses: switching animals never resizes the dock.
+	for _, name in ipairs(order) do
 		local left, right, height = math.huge, 0, 0
 		for _, state in ipairs({ "idle", "active", "success" }) do
 			for step = 0, 3 do
@@ -269,14 +270,25 @@ function M.frame(name, mood, phase)
 			end
 		end
 		bounds[name] = { left = left, width = right - left, height = height }
+		canvas.width = math.max(canvas.width, right - left)
+		canvas.height = math.max(canvas.height, height)
 	end
-	local box = bounds[name]
-	local lines = pose(name, mood, phase)
-	for row = 1, box.height do
-		local line = (lines[row] or ""):sub(box.left + 1)
-		lines[row] = line .. string.rep(" ", box.width - #line)
+end
+
+function M.frame(name, mood, phase)
+	phase = math.floor(phase or 0) % 4
+	if not canvas then
+		measure()
 	end
-	return lines, box.width, box.height
+	local box = assert(bounds[name], "unknown zodiac: " .. tostring(name))
+	local art, lines = pose(name, mood, phase), {}
+	local top = canvas.height - box.height
+	local padding = string.rep(" ", canvas.width - box.width)
+	for row = 1, canvas.height do
+		local line = padding .. (art[row - top] or ""):sub(box.left + 1)
+		lines[row] = line .. string.rep(" ", canvas.width - #line)
+	end
+	return lines, canvas.width, canvas.height
 end
 
 return M

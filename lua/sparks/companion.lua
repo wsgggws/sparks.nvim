@@ -6,6 +6,7 @@ local uv = vim.uv or vim.loop
 local zodiac = require("sparks.zodiac")
 local win, buf, last_draw
 local active_at, success_at = -math.huge, -math.huge
+local active_buf
 local namespace = api.nvim_create_namespace("sparks.companion")
 
 local function hide()
@@ -15,15 +16,22 @@ local function hide()
 	win, buf, last_draw = nil, nil, nil
 end
 
+function M.pause()
+	active_at, active_buf = -math.huge, nil
+end
+
 function M.close()
 	clock.cancel("companion")
+	M.pause()
+	success_at = -math.huge
 	hide()
 end
 
 function M.activity(success)
-	active_at = uv.now()
 	if success then
-		success_at = active_at
+		success_at = uv.now()
+	else
+		active_at, active_buf = uv.now(), api.nvim_get_current_buf()
 	end
 end
 
@@ -69,9 +77,14 @@ function M.setup()
 			return
 		end
 		local now = uv.now()
-		local mood = now - success_at < 1800 and "success" or (now - active_at < 900 and "active" or "idle")
-		local rate = mood == "idle" and 2 or (mood == "success" and 6 or 4)
-		local lines, sprite_width, sprite_height = zodiac.frame(M.selected(), mood, math.floor(elapsed * rate))
+		local editing = mode:match("^[iR]") ~= nil
+		if not editing then
+			M.pause()
+		end
+		local typing = editing and active_buf == api.nvim_get_current_buf() and now - active_at < 900
+		local mood = typing and (now - success_at < 1800 and "success" or "active") or "idle"
+		local phase = typing and math.floor(elapsed * (mood == "success" and 6 or 4)) or 0
+		local lines, sprite_width, sprite_height = zodiac.frame(M.selected(), mood, phase)
 		local col = math.max(0, width - sprite_width - config.options.companion.right_padding)
 		if width < sprite_width or height < sprite_height + 1 then
 			hide()
@@ -114,12 +127,12 @@ function M.setup()
 			style = "minimal",
 			focusable = false,
 			zindex = 35,
-			noautocmd = true,
 		}
 		if not win or not api.nvim_win_is_valid(win) then
 			buf = api.nvim_create_buf(false, true)
 			vim.bo[buf].bufhidden = "wipe"
 			vim.b[buf].sparks_overlay = true
+			placement.noautocmd = true
 			win = api.nvim_open_win(buf, false, placement)
 			vim.wo[win].winblend = 100
 			vim.wo[win].winhl = "Normal:SparksTransparentFloat"

@@ -23,19 +23,28 @@ local poses = {
 		[2] = { [2] = [[       /   \      / /]], [4] = [[       \ \       /   \]] },
 		[3] = { [2] = [[       | | |     / /]], [4] = [[        \ \      | | |]] },
 	},
-	horse = {
-		[10] = { [2] = [[      |   / |        |  / |]], [4] = [[      |    /|        |  / |]] },
-		[11] = { [2] = [[      |   |  \_      |  |  \_]], [4] = [[      |   | |        |   \ /]] },
-		[12] = { [2] = [[     /____|         /___|]], [4] = [[     /____|/_/       \__\]] },
-	},
-	monkey = {
-		[8] = { [2] = [[   \|/  `-.______.-']], [3] = [[  \|/   `-.______.-']] },
-		[9] = { [2] = [[    \___/|       |\____]], [3] = [[   /____/|       |\____]] },
-		[10] = {
-			[2] = [[       (_|_______|_)   o]],
-			[3] = [[       (_|_______|_)   @]],
-			[4] = [[       (_|_______|_)   O]],
+	dragon = {
+		[1] = { [2] = [[                        __/\_]], [4] = [[                          _/\__]] },
+		[2] = {
+			[2] = [[         \|/ \|/   _..--'     `-._]],
+			[4] = [[         \|/ \|/     _..--'     `-._]],
 		},
+		[3] = {
+			[2] = [[   ___..-' {eye}  `-.' /\/\/\     `-.__]],
+			[4] = [[   ___..-' {eye}  `-...' /\/\/\    `-. /\]],
+		},
+		[4] = {
+			[2] = [[  <___  .----.  _.-'      `-.       \_/]],
+			[4] = [[  <___  .----.  _.-'      `-.       _>]],
+		},
+		[5] = { [2] = [[      \_\/\_/ /             `--.___/>]] },
+		[7] = { [2] = [[         \/ /__/\__      __/ /]], [4] = [[         \/ /__/\_/ /   __/ /]] },
+		[8] = { [2] = [[     ___/ / <__/<_/    _/ / /]], [4] = [[     ___/ / <__/ <_/  _/ / /]] },
+	},
+	horse = {
+		[10] = { [2] = [[         |  / |        | / |]], [4] = [[         |   /|        | / |]] },
+		[11] = { [2] = [[         | |   \_      ||   \_]], [4] = [[         |  | |        |  \ /]] },
+		[12] = { [2] = [[        /__|          /_|]], [4] = [[        /___|/_/       \__\]] },
 	},
 	rooster = {
 		[1] = { [2] = [[               /\/\/\]], [3] = [[ ]] },
@@ -45,28 +54,28 @@ local poses = {
 		[5] = { [3] = [[    __      /   |    \>]] },
 	},
 	dog = {
-		[10] = {
-			[1] = [[          /`---'\       /]],
-			[2] = [[          /`---'\      |]],
-			[3] = [[          /`---'\      \]],
-			[4] = [[          /`---'\      |]],
+		[8] = {
+			[2] = [[         \  _O_  /   )]],
+			[3] = [[         \ /   \ /  ))]],
+			[4] = [[         \  ___  /   )]],
 		},
-		[11] = {
-			[1] = [[         /|     |\____/]],
-			[2] = [[         /|     |\____|]],
-			[3] = [[         /|     |\____/]],
-			[4] = [[         /|     |\____|]],
+		[9] = {
+			[2] = [[          \ \_/ /    ))]],
+			[3] = [[          |(   )|   ))) ]],
 		},
 	},
 }
 local properties = {
-	ox = { ear = { [[(__)]], [[(/\)]], [[(__)]], [[(\/)]] } },
+	ox = {
+		jaw = { [[\_______/]], [[ \_____/ ]], [[\_______/]], [[ \_____/ ]] },
+		grass = { [[\|/  ]], [[ \|/ ]], [[  |  ]], [[  v  ]] },
+	},
 	rabbit = { nose = { "Y", "v", "Y", "^" } },
 	dragon = { whisker = { [[\\]], [[//]], [[\\]], [[\/]] } },
-	snake = { tongue = { "   ", "-  ", "--<", "-< " } },
+	snake = { tongue = { "   ", "--<", "   ", "--<" } },
 	horse = { mane = { [[;,]], [[;;]], [[;,]], [[,;]] } },
 	goat = { beard = { "V", "\\", "V", "/" } },
-	dog = { pant = { "_", "U", "U", "_" } },
+	monkey = { scratch = { [[\|/]], [[\||]], [[\|/]], [[||/]] } },
 	pig = { snout = { "O     O", "o     o", "O     O", "o     o" }, breath = { "", " .", " o", " ." } },
 }
 
@@ -79,22 +88,32 @@ function M.apply(name, lines, phase)
 	for key, variants in pairs(properties[name] or {}) do
 		variables[key] = variants[frame]
 	end
-	if name == "dragon" then
+	if name == "snake" then
+		-- Turn the head and neck together; the coils stay anchored. Mirror the
+		-- expanded ASCII, so the fork always grows horizontally from the mouth.
+		local mirrored = { ["/"] = "\\", ["\\"] = "/", ["<"] = ">", [">"] = "<", ["'"] = "`", ["`"] = "'" }
+		for row = 1, 6 do
+			local line = lines[row]:gsub("{eye}", "o"):gsub("{tongue}", variables.tongue)
+			if frame >= 3 then
+				line = (line .. string.rep(" ", 33 - #line)):reverse():gsub("[/\\<>'`]", mirrored)
+			end
+			lines[row] = line
+		end
+	elseif name == "dragon" then
 		local floated = {}
 		for row = 1, 12 do
 			floated[row] = ""
 		end
-		local down = (frame == 2 or frame == 3) and 1 or 0
+		local down = frame == 3 and 0 or 1
+		local drift = frame == 1 and 2 or (frame == 3 and 0 or 1)
 		for row = 1, 9 do
 			local line = lines[row]
-			if frame == 2 then
-				line = " " .. line
-			elseif frame == 4 then
-				line = line:sub(2)
-			end
+			line = string.rep(" ", drift) .. line
 			floated[row + down] = line
 		end
-		floated[11], floated[12] = lines[10], lines[11]
+		-- Wind and clouds travel opposite the body, giving the ascent a reference.
+		floated[11] = string.rep(" ", frame - 1) .. lines[10]
+		floated[12] = string.rep(" ", frame - 1) .. lines[11]
 		lines = floated
 	end
 	return lines, variables

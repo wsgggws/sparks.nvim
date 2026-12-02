@@ -308,27 +308,32 @@ global/buffer feedback, including forced events. `:SparksToggle` closes all anim
 code, capped at 1,200 characters. The source, registers, and undo history remain intact.
 The showcase closes after four seconds or with `q`, `Esc`, or `Enter`.
 
-`:SparksCompanion` toggles a small idle companion. It reacts to typing and jumps on an
-enabled test-success integration. It defaults to on and keeps a lightweight
+`:SparksCompanion` toggles a small companion. It animates only while typing in insert
+or replace mode and stays still in normal mode. It defaults to on and keeps a lightweight
 clock job alive. Text/selection avoidance and whitespace emission apply to transparent
 particle overlays. Color fading uses finite highlight levels with a glyph fallback in
 non-truecolor terminals; transparent themes use `Normal`'s background or a light/dark fallback.
 
 The companion includes twelve **printable ASCII** zodiac sprites, each with idle,
-typing, and success expressions plus the existing success jump. Its dock adapts to
-the sprite's dimensions and avoids text and visual selections. Each animal has its
+typing, and success expressions; success jumps also require active typing. All animals share
+the largest **42-column × 12-row** canvas, with smaller silhouettes padded and aligned
+at the bottom right. Switching animals does not resize the dock, which avoids text
+and visual selections. Each animal has its
 own detailed 10–12 line silhouette, including an ordinary horse, a single-eyed snake
 in profile with a coiled body, and a compact airborne Chinese dragon; see the
 [ASCII catalog](docs/companions.md). Its canvas has **12 English-character columns**
 of right padding within the active editing window, configurable with `right_padding`.
 Narrow windows reduce this padding to keep the sprite inside the window.
 
-Each animal has its own four-phase motion: rat tail swaying, ox ear flapping, tiger
-tail whipping, rabbit ear/nose twitching, dragon floating/whiskers, snake tongue flicking,
-horse stepping/mane movement, goat beard swaying, monkey waving/curling tail, rooster
-pecking, dog tail wagging/panting, and pig snout movement/snorting. Snake eyes do not blink.
-Idle motions are slower; typing and success speed them up. Canvas dimensions use the
-union of all poses, so articulated parts never make the dock resize or jitter.
+Each animal has its own four-phase motion: rat tail swaying, ox chewing grass, tiger
+tail whipping, rabbit ear/nose twitching, dragon soaring above clouds with a rippling body/tail,
+snake turning to flick its tongue horizontally left/right, horse stepping/mane movement,
+goat beard swaying, monkey scratching above its ears, rooster pecking, dog barking with
+an opening mouth and sound waves, and pig snorting. Snake eyes do not blink.
+Pausing input for about 0.9 seconds or leaving insert mode restores the still frame.
+Entering insert mode alone and test-success events do not start the animation.
+Set `companion.enabled = false` to hide it completely. Canvas dimensions use the
+largest bounds across every species and pose, so movement never resizes the dock.
 
 ```lua
 companion = { enabled = true, zodiac = "random", right_padding = 12 } -- Default: once per Neovim process

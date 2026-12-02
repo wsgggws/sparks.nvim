@@ -109,6 +109,7 @@ function M.setup(group)
 		group = group,
 		callback = function(args)
 			buffers[args.buf], positions[args.buf] = nil, nil
+			require("sparks.companion").pause()
 			if args.event == "BufWipeout" then
 				last_phrase[args.buf] = nil
 			end
@@ -117,6 +118,7 @@ function M.setup(group)
 	api.nvim_create_autocmd("TextChangedI", {
 		group = group,
 		callback = function(args)
+			require("sparks.companion").activity()
 			-- Break a phrase on deletion, cursor movement, or completion replacement.
 			-- Normal input is checked in InsertCharPre; buffer changes never replay text.
 			local line = api.nvim_get_current_line()

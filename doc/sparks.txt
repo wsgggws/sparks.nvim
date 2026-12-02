@@ -330,8 +330,8 @@ COMMANDS                                                  *sparks-commands*
     closes after four seconds; q/Esc/Enter also exit.
 
 :SparksCompanion [random|year|animal]                      *:SparksCompanion*
-    Toggle a bottom-right idle companion. Typing activates it; an enabled
-    test-success integration makes it jump. Defaults to on.
+    Toggle a bottom-right companion. Only insert/replace input animates it;
+    normal mode is still. Defaults to on. companion.enabled=false hides it.
     With an argument, select that zodiac or selection mode and enable the
     companion. English and Chinese names work; English names support completion.
     This only changes the current session; edit companion.zodiac to persist it.
@@ -414,17 +414,21 @@ companion.zodiac selects a printable-ASCII zodiac sprite:
     than Lunar New Year (2026: horse, 2027: goat).
     A fixed name: rat, ox, tiger, rabbit, dragon, snake, horse, goat, monkey,
     rooster, dog, pig. The corresponding Chinese names are also accepted.
-Every sprite has idle, typing, and success expressions and a success jump.
+Every sprite has still, typing, and success expressions. Success jumps require
+active input too; test-success events alone do not start companion animation.
 Each animal uses its own detailed 10-12 line ASCII silhouette. Horse is an
 ordinary horse without equipment. Snake has a single eye in profile, a wedge
 head, slanting neck, and coiled body; it flicks its tongue rather than blinking.
-Four-phase motions: rat tail, ox ears, tiger tail, rabbit ears/nose, dragon
-floating/whiskers, snake tongue, horse hooves/mane, goat beard, monkey waving,
-rooster pecking, dog tail/panting, and pig snout/snorting. Idle is slower;
-typing and success speed up the gestures. Success retains the jump.
-Canvas dimensions use the union of all poses, so articulation does not resize
-or move the dock. Dragon's animated canvas is 38x12, including floating room.
-Sprite dimensions determine its dock, which avoids text and visual selections.
+Four-phase motions: rat tail, ox chewing grass, tiger tail, rabbit ears/nose,
+dragon soaring above clouds with body/tail waves, snake left/right tongue,
+horse hooves/mane, goat beard, monkey scratching above its ears, rooster
+pecking, dog mouth/sound-wave barking, and pig snout/snorting. Gestures play
+only during insert/replace input. Pausing input for 900ms or leaving insert
+mode restores the still frame; entering insert mode alone does not animate.
+Every animal and pose shares the largest canvas: 42 columns by 12 rows.
+Smaller silhouettes are padded and aligned at the bottom right; switching
+species and playing gestures do not resize the dock. Only ASCII strokes are
+drawn. The dock avoids text and visual selections.
 companion.right_padding is the number of English-character columns between
 the canvas and the current editing window's right edge. Default: 12, range
 0..200, integers only. Narrow windows reduce the padding to keep the canvas

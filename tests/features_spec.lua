@@ -573,10 +573,10 @@ test("showcases animate a disposable copy and preserve source text and undo", fu
 	eq(0, clock.stats().jobs)
 end)
 
-test("companion reacts to activity and closes with the plugin", function()
+test("companion stays still after normal-mode activity and closes with the plugin", function()
 	setup({ companion = { enabled = true } })
 	require("sparks.companion").activity(true)
-	local expected = require("sparks.zodiac").frame(require("sparks.companion").selected(), "success")
+	local expected = require("sparks.zodiac").frame(require("sparks.companion").selected(), "idle")
 	assert(vim.wait(200, function()
 		for _, win in ipairs(api.nvim_list_wins()) do
 			local lines = api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false)
@@ -610,14 +610,17 @@ test("the default companion hides when no empty dock is available", function()
 	vim.wo.wrap = wrap
 end)
 
-test("all twelve zodiac sprites use printable ASCII and animate without resizing", function()
+test("all twelve zodiac sprites share the largest ASCII canvas across every species and pose", function()
 	local zodiac = require("sparks.zodiac")
 	local names = zodiac.names()
 	eq(12, #names)
 	local seen = {}
+	local _, common_width, common_height = zodiac.frame(names[1], "idle")
+	local touches_left, touches_right, touches_bottom = false, false, false
 	for _, name in ipairs(names) do
 		local idle, width, height = zodiac.frame(name, "idle")
-		local touches_left, touches_right = false, false
+		eq(common_width, width)
+		eq(common_height, height)
 		local signature = table.concat(idle, "\n")
 		assert(not seen[signature], "duplicate zodiac sprite: " .. name)
 		seen[signature] = true
@@ -626,6 +629,7 @@ test("all twelve zodiac sprites use printable ASCII and animate without resizing
 				local lines, frame_width, frame_height = zodiac.frame(name, mood, phase)
 				eq(width, frame_width)
 				eq(height, frame_height)
+				touches_bottom = touches_bottom or lines[height]:find("[^ ]") ~= nil
 				for _, line in ipairs(lines) do
 					touches_left = touches_left or line:sub(1, 1) ~= " "
 					touches_right = touches_right or line:sub(-1) ~= " "
@@ -634,8 +638,8 @@ test("all twelve zodiac sprites use printable ASCII and animate without resizing
 				end
 			end
 		end
-		assert(touches_left and touches_right, name .. " reports padding beyond its full animation")
 	end
+	assert(touches_left and touches_right and touches_bottom, "canvas exceeds the largest animation bounds")
 	eq("dragon", zodiac.choose("龙"))
 	eq("rat", zodiac.choose("鼠"))
 end)
@@ -673,25 +677,105 @@ test("every zodiac moves anatomical features beyond eye expressions", function()
 	end
 end)
 
-test("snake flicks its forked tongue while its single eye and coiled body stay still", function()
+test("snake turns to flick its tongue horizontally in both directions without moving its coils", function()
 	local zodiac = require("sparks.zodiac")
 	local retracted, width, height = zodiac.frame("snake", "active", 0)
-	local extended = zodiac.frame("snake", "active", 2)
+	local extended = zodiac.frame("snake", "active", 1)
 	assert(not table.concat(retracted):find("--<", 1, true))
 	assert(table.concat(extended):find("--<", 1, true))
-	local changed_rows = 0
-	for row, line in ipairs(retracted) do
-		if line ~= extended[row] then
-			changed_rows = changed_rows + 1
-		end
-	end
-	eq(1, changed_rows)
+	assert(zodiac.frame("snake", "active", 3)[height - 8]:find(">--", 1, true))
 	for phase = 0, 3 do
 		local lines, w, h = zodiac.frame("snake", "active", phase)
 		eq(width, w)
 		eq(height, h)
-		eq(retracted[2], lines[2])
+		for row = height - 4, height do
+			eq(retracted[row], lines[row])
+		end
 	end
+end)
+
+test("chewing, scratching above the ears, and barking animate the requested body parts", function()
+	local zodiac = require("sparks.zodiac")
+	for _, gesture in ipairs({
+		{ name = "ox", height = 11, moving_rows = { 7, 8 } },
+		{ name = "monkey", height = 10, moving_rows = { 2 } },
+		{ name = "dog", height = 12, moving_rows = { 8, 9 } },
+	}) do
+		local rest = zodiac.frame(gesture.name, "active", 0)
+		local moving = zodiac.frame(gesture.name, "active", 1)
+		for row, line in ipairs(rest) do
+			if vim.tbl_contains(gesture.moving_rows, row - (#rest - gesture.height)) then
+				assert(line ~= moving[row], gesture.name .. " did not animate its gesture")
+			else
+				eq(line, moving[row])
+			end
+		end
+	end
+	assert(zodiac.frame("dog", "active", 2)[9]:find(")))", 1, true))
+end)
+
+test("companion animates only during insert input and stays still in normal mode and after pauses", function()
+	local companion = require("sparks.companion")
+	local zodiac = require("sparks.zodiac")
+	local uv = vim.uv or vim.loop
+	local original_add, original_mode, original_now = clock.add, api.nvim_get_mode, uv.now
+	local draw, mode, now = nil, "n", 1000
+	clock.add = function(id, callback, ...)
+		if id == "companion" then
+			draw = callback
+		else
+			return original_add(id, callback, ...)
+		end
+	end
+	api.nvim_get_mode = function()
+		return { mode = mode, blocking = false }
+	end
+	uv.now = function()
+		return now
+	end
+	local ok, err = xpcall(function()
+		api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+		setup({ companion = { enabled = true, zodiac = "monkey" } })
+		local elapsed = 0
+		local function snapshot()
+			elapsed = elapsed + 0.25
+			draw(0.25, elapsed)
+			local namespace = api.nvim_get_namespaces()["sparks.companion"]
+			for _, win in ipairs(api.nvim_list_wins()) do
+				local buf = api.nvim_win_get_buf(win)
+				if #api.nvim_buf_get_extmarks(buf, namespace, 0, -1, {}) > 0 then
+					return { lines = api.nvim_buf_get_lines(buf, 0, -1, false), row = api.nvim_win_get_config(win).row }
+				end
+			end
+			error("missing companion")
+		end
+		local idle = snapshot()
+		companion.activity(true)
+		eq(idle, snapshot()) -- A test-success event must not animate normal mode.
+		mode = "i"
+		eq(idle, snapshot()) -- Entering insert mode alone is not input.
+		companion.activity()
+		local animated = false
+		for _ = 1, 4 do
+			animated = not vim.deep_equal(idle, snapshot()) or animated
+		end
+		assert(animated, "typing never animated the companion")
+		now = now + 901
+		eq(idle, snapshot())
+		eq(idle, snapshot()) -- Paused insert mode returns to a stable frame.
+		companion.activity()
+		mode = "n"
+		eq(idle, snapshot())
+		mode = "i"
+		eq(idle, snapshot()) -- Re-entering insert mode must not revive previous input.
+		companion.activity()
+		api.nvim_exec_autocmds("InsertLeave", { modeline = false })
+		eq(idle, snapshot()) -- A fast escape/re-entry between frames also clears activity.
+		eq(zodiac.frame("monkey", "idle", 0), idle.lines)
+	end, debug.traceback)
+	clock.add, api.nvim_get_mode, uv.now = original_add, original_mode, original_now
+	companion.close()
+	assert(ok, err)
 end)
 
 test("companion right padding is configurable in English character columns", function()
@@ -763,7 +847,7 @@ test("fixed Chinese and English selections render the requested zodiac at its ac
 		local companion = require("sparks.companion")
 		eq(zodiac.choose(value), companion.selected())
 		companion.activity(true)
-		local expected, width, height = zodiac.frame(companion.selected(), "success")
+		local expected, width, height = zodiac.frame(companion.selected(), "idle")
 		local namespace = api.nvim_get_namespaces()["sparks.companion"]
 		assert(
 			vim.wait(200, function()

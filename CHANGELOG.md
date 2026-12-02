@@ -7,18 +7,27 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Zodiac companions
 
+- Companions now animate only during insert/replace input and stay still in
+  normal mode or after 900ms without input; success events alone do not animate them.
+- Ox chews grass, monkey scratches above its ears, and dog barks with mouth and
+  sound-wave poses. Snake turns left/right to flick its tongue horizontally.
+- Dragon soars above moving clouds with an arched body and undulating tail;
+  horse forelegs sit closer beneath the neck for a connected chest silhouette.
+- Companion position updates no longer pass the creation-only `noautocmd`
+  option to existing windows, fixing repeated redraws on Neovim 0.10.
+- All twelve species share the largest 42x12 canvas; smaller silhouettes are
+  padded at the bottom right so changing animals does not resize the dock.
 - Redrawn as detailed 10-12 line animal silhouettes and an ASCII catalog, with an
   ordinary horse and a snake in single-eyed profile instead of a humanoid head.
 - Twelve species-specific four-phase gestures, including tongue flicking for the snake.
   Animated canvases use all poses' bounds to avoid resizing and dock jitter.
 - Configurable right padding defaults to 12 English-character columns.
-- Refined rat, ox, tiger, and goat side profiles and an airborne Chinese dragon
-  (38x12 animated canvas, including room to float).
+- Refined rat, ox, tiger, and goat side profiles and an airborne Chinese dragon.
 
 - Twelve distinct printable-ASCII zodiac companions with idle, typing, and success poses.
 - Random selection once per Neovim process, with best-effort non-repetition across sessions;
   Gregorian-year selection and fixed English/Chinese animal names are also supported.
-- Sprite-sized empty docks and the selected zodiac in `status().companion`.
+- A shared canvas dock and the selected zodiac in `status().companion`.
 
 ### Added
 

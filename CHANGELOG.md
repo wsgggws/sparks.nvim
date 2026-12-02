@@ -10,14 +10,16 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 - Companions now animate only during insert/replace input and stay still in
   normal mode or after 900ms without input; success events alone do not animate them.
 - Ox chews grass, monkey scratches above its ears, and dog barks with mouth and
-  sound-wave poses. Snake turns left/right to flick its tongue horizontally.
-- Dragon soars above moving clouds with an arched body and undulating tail;
+  sound-wave poses. Snake keeps its head fixed and flicks its tongue left only.
+- A tightly coiled Chinese dragon soars above moving clouds with an undulating tail;
   horse forelegs sit closer beneath the neck for a connected chest silhouette.
 - Companion position updates no longer pass the creation-only `noautocmd`
   option to existing windows, fixing repeated redraws on Neovim 0.10.
-- All twelve species share the largest 42x12 canvas; smaller silhouettes are
-  padded at the bottom right so changing animals does not resize the dock.
-- Redrawn as detailed 10-12 line animal silhouettes and an ASCII catalog, with an
+- All twelve species are redrawn to fit one compact 24x10 canvas, cutting its
+  area by about 52% from 42x12 without clipping the art.
+  Smaller silhouettes are padded at the bottom right so changing animals does
+  not resize the dock.
+- Redrawn as compact 9-10 line animal silhouettes and an ASCII catalog, with an
   ordinary horse and a snake in single-eyed profile instead of a humanoid head.
 - Twelve species-specific four-phase gestures, including tongue flicking for the snake.
   Animated canvases use all poses' bounds to avoid resizing and dock jitter.

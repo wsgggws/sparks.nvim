@@ -416,16 +416,18 @@ companion.zodiac selects a printable-ASCII zodiac sprite:
     rooster, dog, pig. The corresponding Chinese names are also accepted.
 Every sprite has still, typing, and success expressions. Success jumps require
 active input too; test-success events alone do not start companion animation.
-Each animal uses its own detailed 10-12 line ASCII silhouette. Horse is an
+Each animal uses its own compact 9-10 line ASCII silhouette. Horse is an
 ordinary horse without equipment. Snake has a single eye in profile, a wedge
 head, slanting neck, and coiled body; it flicks its tongue rather than blinking.
 Four-phase motions: rat tail, ox chewing grass, tiger tail, rabbit ears/nose,
-dragon soaring above clouds with body/tail waves, snake left/right tongue,
+dragon soaring above clouds with body/tail waves, snake left-only tongue,
 horse hooves/mane, goat beard, monkey scratching above its ears, rooster
 pecking, dog mouth/sound-wave barking, and pig snout/snorting. Gestures play
 only during insert/replace input. Pausing input for 900ms or leaving insert
 mode restores the still frame; entering insert mode alone does not animate.
-Every animal and pose shares the largest canvas: 42 columns by 12 rows.
+Every animal and pose fits the same compact canvas: 24 columns by 10 rows,
+about 52% less area than 42x12. Animals have been redrawn, including a coiled flying
+Chinese dragon. Snake's head stays fixed facing left; only its tongue moves.
 Smaller silhouettes are padded and aligned at the bottom right; switching
 species and playing gestures do not resize the dock. Only ASCII strokes are
 drawn. The dock avoids text and visual selections.

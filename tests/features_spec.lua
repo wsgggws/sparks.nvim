@@ -610,13 +610,14 @@ test("the default companion hides when no empty dock is available", function()
 	vim.wo.wrap = wrap
 end)
 
-test("all twelve zodiac sprites share the largest ASCII canvas across every species and pose", function()
+test("all twelve zodiac sprites fit the same compact 24x10 ASCII canvas across every species and pose", function()
 	local zodiac = require("sparks.zodiac")
 	local names = zodiac.names()
 	eq(12, #names)
 	local seen = {}
 	local _, common_width, common_height = zodiac.frame(names[1], "idle")
-	local touches_left, touches_right, touches_bottom = false, false, false
+	eq(24, common_width)
+	eq(10, common_height)
 	for _, name in ipairs(names) do
 		local idle, width, height = zodiac.frame(name, "idle")
 		eq(common_width, width)
@@ -629,17 +630,14 @@ test("all twelve zodiac sprites share the largest ASCII canvas across every spec
 				local lines, frame_width, frame_height = zodiac.frame(name, mood, phase)
 				eq(width, frame_width)
 				eq(height, frame_height)
-				touches_bottom = touches_bottom or lines[height]:find("[^ ]") ~= nil
+				eq(height, #lines)
 				for _, line in ipairs(lines) do
-					touches_left = touches_left or line:sub(1, 1) ~= " "
-					touches_right = touches_right or line:sub(-1) ~= " "
 					eq(width, #line)
 					assert(not line:find("[^\032-\126]"), name .. " contains non-ASCII characters")
 				end
 			end
 		end
 	end
-	assert(touches_left and touches_right and touches_bottom, "canvas exceeds the largest animation bounds")
 	eq("dragon", zodiac.choose("龙"))
 	eq("rat", zodiac.choose("鼠"))
 end)
@@ -677,19 +675,23 @@ test("every zodiac moves anatomical features beyond eye expressions", function()
 	end
 end)
 
-test("snake turns to flick its tongue horizontally in both directions without moving its coils", function()
+test("snake only flicks its tongue left while its head and coiled body stay still", function()
 	local zodiac = require("sparks.zodiac")
 	local retracted, width, height = zodiac.frame("snake", "active", 0)
-	local extended = zodiac.frame("snake", "active", 1)
-	assert(not table.concat(retracted):find("--<", 1, true))
-	assert(table.concat(extended):find("--<", 1, true))
-	assert(zodiac.frame("snake", "active", 3)[height - 8]:find(">--", 1, true))
-	for phase = 0, 3 do
-		local lines, w, h = zodiac.frame("snake", "active", phase)
-		eq(width, w)
-		eq(height, h)
-		for row = height - 4, height do
-			eq(retracted[row], lines[row])
+	local extended = zodiac.frame("snake", "active", 2)
+	local tongue_row = height - 10 + 3
+	assert(not retracted[tongue_row]:find(">--", 1, true))
+	assert(extended[tongue_row]:match("^%s*>%-%-<"), "fork must extend left from the fixed left-facing mouth")
+	for _, mood in ipairs({ "idle", "active", "success" }) do
+		for phase = 0, 3 do
+			local lines, w, h = zodiac.frame("snake", mood, phase)
+			eq(width, w)
+			eq(height, h)
+			for row, line in ipairs(lines) do
+				if row ~= tongue_row then
+					eq(retracted[row], line)
+				end
+			end
 		end
 	end
 end)
@@ -697,9 +699,9 @@ end)
 test("chewing, scratching above the ears, and barking animate the requested body parts", function()
 	local zodiac = require("sparks.zodiac")
 	for _, gesture in ipairs({
-		{ name = "ox", height = 11, moving_rows = { 7, 8 } },
-		{ name = "monkey", height = 10, moving_rows = { 2 } },
-		{ name = "dog", height = 12, moving_rows = { 8, 9 } },
+		{ name = "ox", height = 10, moving_rows = { 7, 8 } },
+		{ name = "monkey", height = 9, moving_rows = { 2 } },
+		{ name = "dog", height = 10, moving_rows = { 7, 8 } },
 	}) do
 		local rest = zodiac.frame(gesture.name, "active", 0)
 		local moving = zodiac.frame(gesture.name, "active", 1)
@@ -711,7 +713,8 @@ test("chewing, scratching above the ears, and barking animate the requested body
 			end
 		end
 	end
-	assert(zodiac.frame("dog", "active", 2)[9]:find(")))", 1, true))
+	local barking = zodiac.frame("dog", "active", 2)
+	assert(barking[#barking - 2]:find(")))", 1, true))
 end)
 
 test("companion animates only during insert input and stays still in normal mode and after pauses", function()

@@ -316,10 +316,11 @@ non-truecolor terminals; transparent themes use `Normal`'s background or a light
 
 The companion includes twelve **printable ASCII** zodiac sprites, each with idle,
 typing, and success expressions; success jumps also require active typing. All animals share
-the largest **42-column × 12-row** canvas, with smaller silhouettes padded and aligned
-at the bottom right. Switching animals does not resize the dock, which avoids text
+the same compact **24-column × 10-row** canvas, about 52% less area than 42×12.
+Larger animals have been redrawn to fit, including a tightly coiled airborne Chinese dragon. Smaller silhouettes
+are padded at the bottom right. Switching animals does not resize the dock, which avoids text
 and visual selections. Each animal has its
-own detailed 10–12 line silhouette, including an ordinary horse, a single-eyed snake
+own compact 9–10 line silhouette, including an ordinary horse, a single-eyed snake
 in profile with a coiled body, and a compact airborne Chinese dragon; see the
 [ASCII catalog](docs/companions.md). Its canvas has **12 English-character columns**
 of right padding within the active editing window, configurable with `right_padding`.
@@ -327,13 +328,13 @@ Narrow windows reduce this padding to keep the sprite inside the window.
 
 Each animal has its own four-phase motion: rat tail swaying, ox chewing grass, tiger
 tail whipping, rabbit ear/nose twitching, dragon soaring above clouds with a rippling body/tail,
-snake turning to flick its tongue horizontally left/right, horse stepping/mane movement,
+snake flicking its tongue horizontally to the left only, horse stepping/mane movement,
 goat beard swaying, monkey scratching above its ears, rooster pecking, dog barking with
 an opening mouth and sound waves, and pig snorting. Snake eyes do not blink.
 Pausing input for about 0.9 seconds or leaving insert mode restores the still frame.
 Entering insert mode alone and test-success events do not start the animation.
 Set `companion.enabled = false` to hide it completely. Canvas dimensions use the
-largest bounds across every species and pose, so movement never resizes the dock.
+same fixed 24×10 footprint for every species and pose, so movement never resizes the dock.
 
 ```lua
 companion = { enabled = true, zodiac = "random", right_padding = 12 } -- Default: once per Neovim process

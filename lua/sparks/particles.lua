@@ -12,6 +12,8 @@ M.height = 10
 -- 颜色调色板 (使用 colors 模块和 config)
 local colors_mod = require("sparks.colors")
 local config_mod = require("sparks.config")
+local motion = require("sparks.motion")
+local personal = { yueyue = true, manman = true, nghuhu = true, shenyiao = true }
 
 local builtin_effects = {
 	confetti = true,
@@ -79,6 +81,9 @@ function M.effect_names()
 	for name in pairs(custom_effects) do
 		table.insert(names, name)
 	end
+	for name in pairs(motion.counts) do
+		table.insert(names, name)
+	end
 	table.sort(names)
 	return names
 end
@@ -88,18 +93,18 @@ function M.default_count(name)
 	if type(custom) == "table" and custom.count then
 		return custom.count
 	end
-	return default_counts[name] or 3
+	return motion.counts[name] or default_counts[name] or 3
 end
 
 function M.has_effect(name)
-	return builtin_effects[name] == true or custom_effects[name] ~= nil
+	return builtin_effects[name] == true or custom_effects[name] ~= nil or motion.counts[name] ~= nil
 end
 
 function M.register_effect(name, definition)
 	if type(name) ~= "string" or name == "" then
 		return false, "effect name must be a non-empty string"
 	end
-	if builtin_effects[name] then
+	if builtin_effects[name] or motion.counts[name] then
 		return false, "built-in effects cannot be replaced"
 	end
 	if type(definition) ~= "table" and type(definition) ~= "function" then
@@ -149,10 +154,15 @@ end
 -- 创建粒子
 function M.spawn(x, y, count, effect_name, text, heat_mode)
 	local custom_effect = custom_effects[effect_name]
-	if not builtin_effects[effect_name] and not custom_effect then
+	if not M.has_effect(effect_name) then
 		return false
 	end
-	count = count or 1
+	local opts = config_mod.options
+	count = math.min(math.max(0, math.floor(count or 1)), opts.max_particles)
+	-- Personalized characters and palettes always win over combo heat.
+	if personal[effect_name] then
+		heat_mode = nil
+	end
 	-- 获取当前上下文的颜色
 	local smart_color = colors_mod.get_cursor_hl_group()
 	local palette = colors_mod.get_fallback_colors()
@@ -184,7 +194,9 @@ function M.spawn(x, y, count, effect_name, text, heat_mode)
 			initial_life = 0, -- 将在下面设置
 		}
 
-		if custom_effect then
+		if motion.init(p, { index = _, count = count, text = text }) then
+			p.analytic = true
+		elseif custom_effect then
 			local context = { x = x, y = y, index = _, text = text, heat_mode = heat_mode }
 			if type(custom_effect) == "function" then
 				custom_effect(p, context)
@@ -256,6 +268,7 @@ function M.spawn(x, y, count, effect_name, text, heat_mode)
 			p.color = get_particle_color("rain", "Function") -- 通常是蓝色
 			p.life = math.random(70, 90)
 		elseif effect_name == "fizz" then
+			p.wobble_phase = math.random() * math.pi * 2
 			p.char = ({ "o", "O", "." })[math.random(3)]
 			p.dx = (math.random() - 0.5) * 0.5
 			p.dy = -math.random() * 0.5 - 0.2 -- 向上冒泡
@@ -318,13 +331,17 @@ function M.spawn(x, y, count, effect_name, text, heat_mode)
 			p.dy = p.dy - 0.1
 		end
 
-		local opts = config_mod.options
 		if not custom_effect or (type(custom_effect) == "table" and not custom_effect.life) then
-			local base_life = math.max(1, math.floor((opts.duration / 1000) * opts.animation_fps))
+			local base_life = math.max(1, math.floor((opts.duration / 1000) * 30))
 			local minimum = math.max(1, math.floor(base_life * 0.7))
-			p.life = math.random(minimum, base_life)
+			p.life = p.analytic and base_life or math.random(minimum, base_life)
 		end
 		p.initial_life = p.life
+		p.age, p.simulated, p.opacity = 0, 0, 1
+		p.base_char = p.char
+		if p.analytic then
+			motion.update(p, 0)
+		end
 		while #M.particles >= (opts.max_particles or 180) do
 			table.remove(M.particles, 1)
 		end
@@ -334,34 +351,49 @@ function M.spawn(x, y, count, effect_name, text, heat_mode)
 end
 
 -- 更新所有粒子状态
-function M.update()
+function M.update(dt)
+	dt = math.max(0, dt or 1 / 30) * config_mod.options.speed
 	local alive_particles = {}
 
 	for _, p in ipairs(M.particles) do
-		-- 物理更新
-		p.x = p.x + p.dx
-		p.y = p.y + p.dy
+		p.age = p.age + dt
+		local lifetime = p.initial_life / 30
+		local progress = math.min(1, p.age / lifetime)
+		p.life = math.max(0, p.initial_life - p.age * 30)
+		if p.analytic then
+			motion.update(p, progress)
+		else
+			p.simulated = p.simulated + math.min(dt, 0.25)
+			-- Legacy custom updates retain their 30 Hz contract at every display FPS.
+			while p.simulated + 1e-9 >= 1 / 30 do
+				p.simulated = math.max(0, p.simulated - 1 / 30)
+				p.steps = (p.steps or 0) + 1
+				-- 物理更新
+				p.x = p.x + p.dx
+				p.y = p.y + p.dy
 
-		-- 应用重力和阻力
-		if p.update_fn then
-			p.update_fn(p)
-		elseif p.gravity or p.drag then
-			p.dy = p.dy + (p.gravity or 0)
-			p.dx = p.dx * (p.drag or 1)
-			p.dy = p.dy * (p.drag or 1)
-		elseif p.type == "explode" then
-			p.dy = p.dy + GRAVITY
-			p.dx = p.dx * DRAG
-			p.dy = p.dy * DRAG
-		elseif p.type == "confetti" then
-			p.dy = p.dy + 0.05 -- 轻微重力
-			p.dx = p.dx * 0.98 -- 空气阻力
-		elseif p.type == "fizz" then
-			p.dx = p.dx + (math.random() - 0.5) * 0.1 -- 气泡左右摇摆
+				-- 应用重力和阻力
+				if p.update_fn then
+					p.update_fn(p, 1 / 30)
+				elseif p.gravity or p.drag then
+					p.dy = p.dy + (p.gravity or 0)
+					p.dx = p.dx * (p.drag or 1)
+					p.dy = p.dy * (p.drag or 1)
+				elseif p.type == "explode" then
+					p.dy = p.dy + GRAVITY
+					p.dx = p.dx * DRAG
+					p.dy = p.dy * DRAG
+				elseif p.type == "confetti" then
+					p.dy = p.dy + 0.05 -- 轻微重力
+					p.dx = p.dx * 0.98 -- 空气阻力
+				elseif p.type == "fizz" then
+					p.dx = p.dx + math.sin(p.steps * 0.7 + p.wobble_phase) * 0.05
+				end
+			end
 		end
 
 		-- 视觉淡出效果 (Visual Fading)
-		if p.initial_life > 0 then
+		if p.initial_life > 0 and not p.analytic and not personal[p.type] then
 			local ratio = p.life / p.initial_life
 			if ratio < 0.3 then
 				-- 生命最后 30% 变为极小的点
@@ -371,10 +403,12 @@ function M.update()
 				p.char = "."
 			end
 		end
+		p.opacity = config_mod.options.render.fade and math.min(1, (1 - progress) * 2) or 1
+		if not vim.o.termguicolors and p.analytic and progress > 0.8 then
+			p.char = progress > 0.9 and "·" or "."
+		end
 
 		--
-
-		p.life = p.life - 1
 
 		-- 边界检查 (简单的环绕或消失)
 		if p.x >= 1 and p.x <= M.width and p.y >= 1 and p.y <= M.height and p.life > 0 then
@@ -394,11 +428,12 @@ function M.generate_grid()
 	end
 
 	for _, p in ipairs(M.particles) do
-		local ix = math.floor(p.x + 0.5)
-		local iy = math.floor(p.y + 0.5)
+		local remainder = p.analytic and 0 or p.simulated * 30
+		local ix = math.floor(p.x + p.dx * remainder + 0.5)
+		local iy = math.floor(p.y + p.dy * remainder + 0.5)
 
 		if ix >= 1 and ix <= M.width and iy >= 1 and iy <= M.height then
-			grid[iy][ix] = { char = p.char, color = p.color }
+			grid[iy][ix] = { char = p.char, color = p.color, opacity = p.opacity }
 		end
 	end
 

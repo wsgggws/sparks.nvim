@@ -1,4 +1,14 @@
 local failures = 0
+-- Isolate the original particle regressions from the new independent features.
+local function setup(options)
+	return require("sparks").setup(vim.tbl_deep_extend("force", {
+		companion = { enabled = false },
+		phrases = {},
+		combo = { meter = false },
+		feedback = { yank = false, paste = false, search = false, undo = false },
+		render = { avoid_text = false, prefer_whitespace = false },
+	}, options or {}))
+end
 local tests = 0
 
 local function test(name, fn)
@@ -48,7 +58,7 @@ end
 
 test("emit rejects events while Sparks is disabled", function()
 	local sparks = require("sparks")
-	sparks.setup({ enabled = false })
+	setup({ enabled = false })
 	local accepted, reason = sparks.emit({ effect = "confetti" })
 	eq(false, accepted)
 	eq("disabled", reason)
@@ -56,7 +66,7 @@ end)
 
 test("callers can register and emit a custom effect", function()
 	local sparks = require("sparks")
-	sparks.setup({ enabled = true, enable_sound = false })
+	setup({ enabled = true, enable_sound = false })
 
 	local registered, register_error = sparks.register_effect("test-comet", {
 		chars = { "*" },
@@ -77,12 +87,12 @@ end)
 test("setup accepts the four stable presets and rejects unknown presets", function()
 	local sparks = require("sparks")
 	for _, preset in ipairs({ "subtle", "power", "zen", "streamer" }) do
-		local ok, result = pcall(sparks.setup, { preset = preset, enabled = false })
+		local ok, result = pcall(setup, { preset = preset, enabled = false })
 		eq(true, ok)
 		eq(sparks, result)
 	end
 
-	local ok, err = pcall(sparks.setup, { preset = "missing" })
+	local ok, err = pcall(setup, { preset = "missing" })
 	eq(false, ok)
 	assert(tostring(err):find("unknown preset", 1, true), tostring(err))
 end)
@@ -90,14 +100,14 @@ end)
 test("position selects fixed or cursor rendering and preserves legacy modes", function()
 	local sparks = require("sparks")
 	local config = require("sparks.config")
-	sparks.setup({ enabled = false })
+	setup({ enabled = false })
 	eq("right-center", config.options.position)
 	eq("fixed", config.options.render.mode)
-	eq(false, config.options.render.transparent)
+	eq(true, config.options.render.transparent)
 	eq(true, config.options.render.show_text)
 	eq("center", config.options.render.combo_position)
 
-	sparks.setup({ enabled = false, position = "cursor" })
+	setup({ enabled = false, position = "cursor" })
 	eq("cursor", config.options.position)
 	eq("cursor", config.options.render.mode)
 	eq(true, config.options.render.transparent)
@@ -106,20 +116,20 @@ test("position selects fixed or cursor rendering and preserves legacy modes", fu
 	eq({ x = 1, y = 0 }, config.options.render.safe_radius)
 	eq({ x = 2, y = 1 }, config.options.render.offset)
 
-	sparks.setup({ enabled = false, position = "bottom-right" })
+	setup({ enabled = false, position = "bottom-right" })
 	eq("fixed", config.options.render.mode)
 
-	sparks.setup({ enabled = false, position = "top-right", render = { mode = "cursor" } })
+	setup({ enabled = false, position = "top-right", render = { mode = "cursor" } })
 	eq("cursor", config.options.render.mode)
 	eq(true, config.options.render.transparent)
 
-	sparks.setup({ enabled = false, position = "bottom-right", render = { mode = "corner" } })
+	setup({ enabled = false, position = "bottom-right", render = { mode = "corner" } })
 	eq("corner", config.options.render.mode)
 	eq(false, config.options.render.transparent)
 	eq(true, config.options.render.show_text)
 	eq("center", config.options.render.combo_position)
 
-	sparks.setup({
+	setup({
 		enabled = false,
 		render = {
 			mode = "cursor",
@@ -136,10 +146,10 @@ test("position selects fixed or cursor rendering and preserves legacy modes", fu
 	eq({ x = 0, y = 2 }, config.options.render.safe_radius)
 	eq({ x = -3, y = -1 }, config.options.render.offset)
 
-	local ok, err = pcall(sparks.setup, { render = { safe_radius = { x = -1, y = 0 } } })
+	local ok, err = pcall(setup, { render = { safe_radius = { x = -1, y = 0 } } })
 	eq(false, ok)
 	assert(tostring(err):find("safe_radius", 1, true), tostring(err))
-	local offset_ok, offset_err = pcall(sparks.setup, { render = { offset = { x = 0.5, y = 0 } } })
+	local offset_ok, offset_err = pcall(setup, { render = { offset = { x = 0.5, y = 0 } } })
 	eq(false, offset_ok)
 	assert(tostring(offset_err):find("offset", 1, true), tostring(offset_err))
 end)
@@ -169,7 +179,7 @@ test("fixed rendering supports right top, center, and bottom placement", functio
 			end,
 		},
 	}) do
-		sparks.setup({
+		setup({
 			enabled = true,
 			enable_combo = false,
 			enable_sound = false,
@@ -187,8 +197,8 @@ end)
 test("v1 rejects unknown configured effects during setup", function()
 	local sparks = require("sparks")
 	eq("1.0.0", sparks.version)
-	sparks.setup({ enabled = true, default_effect = "sparkle", enable_sound = false })
-	local ok, err = pcall(sparks.setup, { default_effect = "missing" })
+	setup({ enabled = true, default_effect = "sparkle", enable_sound = false })
+	local ok, err = pcall(setup, { default_effect = "missing" })
 	eq(false, ok)
 	assert(tostring(err):find("unknown default effect", 1, true), tostring(err))
 	eq(true, sparks.emit({ force = true, throttle = false }))
@@ -203,7 +213,7 @@ end)
 
 test("cursor rendering stays near the cursor and preserves Unicode display width", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = false,
 		enable_sound = false,
@@ -237,7 +247,7 @@ end)
 
 test("cursor overlays keep empty cells transparent and particle cells opaque", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = false,
 		enable_sound = false,
@@ -264,7 +274,7 @@ test("cursor overlays keep empty cells transparent and particle cells opaque", f
 	assert(type(particle_hl) == "string", vim.inspect(particle_hl))
 	eq(0, vim.api.nvim_get_hl(0, { name = particle_hl, link = false }).blend)
 
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = false,
 		enable_sound = false,
@@ -289,7 +299,7 @@ test("cursor overlays hide input text, move combos, and protect the cursor line"
 	end)
 	eq(true, registered)
 	eq(nil, err)
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = true,
 		combo_threshold = 1,
@@ -319,7 +329,7 @@ test("cursor overlays hide input text, move combos, and protect the cursor line"
 	eq("   ", lines[cursor_y]:sub(cursor_x - 1, cursor_x + 1))
 	eq("S", lines[center_y]:sub(center_x, center_x))
 
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = true,
 		combo_threshold = 1,
@@ -336,7 +346,7 @@ end)
 
 test("corner overlays preserve configured opacity and centered text", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = false,
 		enable_sound = false,
@@ -357,7 +367,7 @@ end)
 
 test("corner rendering follows the active split and uses the true bottom edge", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = false,
 		enable_sound = false,
@@ -395,7 +405,7 @@ end)
 
 test("combo restarts after its timeout", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_combo = true,
 		combo_threshold = 1,
@@ -423,7 +433,7 @@ end)
 
 test("SparksToggle controls subsequent emissions", function()
 	local sparks = require("sparks")
-	sparks.setup({ enabled = true, enable_sound = false })
+	setup({ enabled = true, enable_sound = false })
 	vim.cmd("SparksToggle")
 	local accepted, reason = sparks.emit({ effect = "sparkle", force = true, throttle = false })
 	eq(false, accepted)
@@ -434,7 +444,7 @@ end)
 
 test("save integration emits feedback", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_sound = false,
 		integrations = { save = { enabled = true, effect = "sparkle" } },
@@ -450,7 +460,7 @@ end)
 
 test("clearing diagnostics emits feedback", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_sound = false,
 		integrations = { diagnostics_clear = { enabled = true, effect = "confetti" } },
@@ -473,7 +483,7 @@ end)
 
 test("test-success integration and preview command emit feedback", function()
 	local sparks = require("sparks")
-	sparks.setup({
+	setup({
 		enabled = true,
 		enable_sound = false,
 		integrations = {

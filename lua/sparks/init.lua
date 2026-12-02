@@ -6,28 +6,33 @@ local config = require("sparks.config")
 local particles = require("sparks.particles")
 local sound = require("sparks.sound")
 local window = require("sparks.window")
+local clock = require("sparks.clock")
 local uv = vim.uv or vim.loop
 
 local state = {
-	timer = nil,
 	last_trigger = 0,
 	last_activity = 0,
 	combo_count = 0,
 	active_text = nil,
 	diagnostic_errors = {},
+	heat = 0,
+	heat_at = 0,
+	last_milestone = -math.huge,
+	rendering = false,
+	start_pending = false,
+	generation = 0,
+	shake_until = 0,
+	shaking = false,
 }
 
 local function close_timer()
-	if state.timer then
-		state.timer:stop()
-		if not state.timer:is_closing() then
-			state.timer:close()
-		end
-		state.timer = nil
-	end
+	clock.cancel("particles")
+	state.rendering = false
 end
 
 local function reset_runtime()
+	state.generation = state.generation + 1
+	state.start_pending = false
 	close_timer()
 	window.close()
 	particles.clear()
@@ -36,6 +41,15 @@ local function reset_runtime()
 	state.combo_count = 0
 	state.active_text = nil
 	state.diagnostic_errors = {}
+	state.heat = 0
+	state.heat_at = uv.now()
+	state.last_milestone = -math.huge
+	state.shake_until, state.shaking = 0, false
+end
+
+local function cooled_heat(now)
+	local cooling_since = math.max(state.heat_at, state.last_activity + config.options.combo_timeout)
+	return math.max(0, state.heat - math.max(0, now - cooling_since) / 1000 * 0.6)
 end
 
 local function effect_from_default()
@@ -48,7 +62,9 @@ end
 
 local function is_excluded()
 	local options = config.options
-	return vim.tbl_contains(options.excluded_filetypes, vim.bo.filetype)
+	return vim.g.sparks_enabled == false
+		or vim.b.sparks_enabled == false
+		or vim.tbl_contains(options.excluded_filetypes, vim.bo.filetype)
 		or vim.tbl_contains(options.excluded_buftypes, vim.bo.buftype)
 		or (options.ignore_paste and vim.o.paste)
 		or (options.disable_on_macro and (vim.fn.reg_recording() ~= "" or vim.fn.reg_executing() ~= ""))
@@ -57,7 +73,10 @@ end
 local function current_heat_mode()
 	local selected_threshold, selected_mode = -1, nil
 	for threshold, mode in pairs(config.options.heat_map or {}) do
-		if state.combo_count >= threshold and threshold > selected_threshold then
+		if
+			(config.options.combo.smooth and state.heat * 20 or state.combo_count) >= threshold
+			and threshold > selected_threshold
+		then
 			selected_threshold, selected_mode = threshold, mode
 		end
 	end
@@ -127,41 +146,62 @@ local function overlay_text(grid)
 			rows[render.combo_position]
 		)
 	end
+	if config.options.combo.meter and config.options.enable_combo and state.heat > 0.01 then
+		local filled = math.floor(state.heat * 8 + 0.5)
+		render_text_parts(
+			grid,
+			{ { text = "[" .. string.rep("=", filled) .. string.rep(" ", 8 - filled) .. "]", color = "SparksWarning" } },
+			particles.height
+		)
+	end
 end
 
 local function start_animation()
-	if state.timer then
+	if state.rendering or not config.options.enabled then
 		return
 	end
+	state.rendering = true
 	local width, height = window.create(config.options)
 	particles.resize(width, height)
-	state.timer = uv.new_timer()
-	state.timer:start(
-		0,
-		math.max(1, math.floor(1000 / config.options.animation_fps)),
-		vim.schedule_wrap(function()
-			if not config.options.enabled then
-				reset_runtime()
-				return
-			end
-			local new_width, new_height = window.check_and_update(config.options)
-			particles.resize(new_width, new_height)
-			local has_particles = particles.update()
-			if state.active_text and uv.now() - state.last_activity > config.options.combo_timeout then
-				state.active_text = nil
-				state.combo_count = 0
-			end
-			if not has_particles and not has_overlay_text() then
-				close_timer()
-				window.close()
-				return
-			end
-			local grid = particles.generate_grid()
-			protect_cursor(grid)
-			overlay_text(grid)
-			window.render_grid(grid)
-		end)
-	)
+	clock.add("particles", function(dt)
+		local target_buf = window.state.target_win
+			and api.nvim_win_is_valid(window.state.target_win)
+			and api.nvim_win_get_buf(window.state.target_win)
+		if
+			not config.options.enabled
+			or vim.g.sparks_enabled == false
+			or (target_buf and vim.b[target_buf].sparks_enabled == false)
+		then
+			reset_runtime()
+			return false
+		end
+		local new_width, new_height = window.check_and_update(config.options)
+		if uv.now() < state.shake_until then
+			window.shake(config.options.shake_intensity, config.options)
+			state.shaking = true
+		elseif state.shaking then
+			window.shake(0, config.options)
+			state.shaking = false
+		end
+		particles.resize(new_width, new_height)
+		local has_particles = particles.update(dt)
+		state.heat = cooled_heat(uv.now())
+		state.heat_at = uv.now()
+		if state.active_text and uv.now() - state.last_activity > config.options.combo_timeout then
+			state.active_text = nil
+			state.combo_count = 0
+		end
+		if not has_particles and not has_overlay_text() then
+			close_timer()
+			window.close()
+			return false
+		end
+		local grid = particles.generate_grid()
+		overlay_text(grid)
+		protect_cursor(grid)
+		window.protect(grid, config.options)
+		window.render_grid(grid)
+	end, reset_runtime)
 end
 
 local function normalize_event(event)
@@ -172,9 +212,28 @@ local function normalize_event(event)
 end
 
 function M.emit(event)
+	if event ~= nil and type(event) ~= "string" and type(event) ~= "table" then
+		return false, "invalid_event"
+	end
 	event = normalize_event(event)
-	if not config.options.enabled then
+	if not config.options.enabled or vim.g.sparks_enabled == false or vim.b.sparks_enabled == false then
 		return false, "disabled"
+	end
+	if event.text ~= nil and type(event.text) ~= "string" then
+		return false, "invalid_event"
+	end
+	if
+		event.intensity ~= nil
+		and (
+			type(event.intensity) ~= "number"
+			or event.intensity ~= event.intensity
+			or math.abs(event.intensity) == math.huge
+		)
+	then
+		return false, "invalid_event"
+	end
+	if event.win and (type(event.win) ~= "number" or not api.nvim_win_is_valid(event.win)) then
+		return false, "invalid_window"
 	end
 	local effect = event.effect or effect_from_default()
 	if not particles.has_effect(effect) then
@@ -184,10 +243,12 @@ function M.emit(event)
 		return false, "excluded"
 	end
 	local now = uv.now()
+	state.heat = cooled_heat(now)
+	state.heat_at = now
 	if event.throttle ~= false and now - state.last_trigger < config.options.throttle then
 		return false, "throttled"
 	end
-	local width, height = window.capture(config.options)
+	local width, height = window.capture(config.options, event.win)
 	particles.resize(width, height)
 	state.last_trigger = now
 	local kind = event.kind or "event"
@@ -196,43 +257,78 @@ function M.emit(event)
 			state.combo_count = 0
 		end
 		state.combo_count = state.combo_count + 1
+		state.heat = math.min(1, state.heat + 0.055)
 		state.active_text = event.text
 	elseif kind == "delete" then
 		state.combo_count = 0
+		state.heat = state.heat * 0.8
 		state.active_text = nil
 	elseif event.text then
 		state.active_text = event.text
 	end
 	state.last_activity = now
 
-	local intensity = math.max(0, tonumber(event.intensity) or 1)
-	local count =
-		math.max(0, math.floor(particles.default_count(effect) * config.options.particle_multiplier * intensity))
-	local center_x, center_y = window.emission_cell()
+	local intensity = math.min(10, math.max(0, tonumber(event.intensity) or 1))
+	local quality = clock.stats().quality
+	local boost = kind == "insert" and config.options.enable_combo and (1 + state.heat * 0.5) or 1
+	local count = math.max(
+		0,
+		math.floor(particles.default_count(effect) * config.options.particle_multiplier * intensity * quality * boost)
+	)
+	local center_x, center_y = window.emission_cell(config.options)
 	if count > 0 then
 		particles.spawn(center_x, center_y, count, effect, event.text or "*", current_heat_mode())
 	end
 
-	if kind == "insert" and state.combo_count > 0 and state.combo_count % 10 == 0 then
-		particles.spawn(center_x, center_y, math.floor(10 * intensity), "explode", "*", current_heat_mode())
+	if
+		kind == "insert"
+		and config.options.enable_combo
+		and state.combo_count > 0
+		and state.combo_count % 10 == 0
+		and now - state.last_milestone >= config.options.combo.cooldown
+	then
+		state.last_milestone = now
+		particles.spawn(center_x, center_y, math.floor(28 * quality), "firework", "*", nil)
 		if config.options.enable_shake then
-			window.shake(config.options.shake_intensity, config.options)
-			vim.defer_fn(function()
-				window.shake(0, config.options)
-			end, 50)
+			state.shake_until = now + 50
 		end
 	elseif kind == "delete" and config.options.enable_shake then
-		window.shake(1, config.options)
-		vim.defer_fn(function()
-			window.shake(0, config.options)
-		end, 50)
+		state.shake_until = now + 50
 	end
 
 	if kind == "insert" or kind == "delete" then
 		sound.play(kind, config.options)
 	end
-	vim.schedule(start_animation)
+	-- InsertCharPre holds textlock: opening a window must wait for the next turn.
+	-- A burst queues only one start, invalidated by stop/setup/disable.
+	if not state.rendering and not state.start_pending then
+		state.start_pending = true
+		local generation = state.generation
+		vim.schedule(function()
+			if state.generation ~= generation then
+				return
+			end
+			state.start_pending = false
+			start_animation()
+		end)
+	end
 	return true
+end
+
+function M.status()
+	return vim.tbl_extend("force", clock.stats(), {
+		enabled = config.options.enabled,
+		combo = state.combo_count,
+		heat = cooled_heat(uv.now()),
+		particles = #particles.particles,
+	})
+end
+
+-- Used by the gallery to isolate a preview and restore the active configuration.
+function M.stop()
+	clock.cancel("scene")
+	clock.cancel("tour")
+	reset_runtime()
 end
 
 function M.register_effect(name, definition)
@@ -240,12 +336,23 @@ function M.register_effect(name, definition)
 end
 
 function M.enable()
-	config.options.enabled = true
+	local options = vim.deepcopy(config.options)
+	options.enabled = true
+	M.setup(options)
 	return true
 end
 
 function M.disable()
+	if package.loaded["sparks.gallery"] then
+		require("sparks.gallery").close()
+	end
+	if package.loaded["sparks.showcase"] then
+		require("sparks.showcase").close()
+	end
 	config.options.enabled = false
+	require("sparks.companion").close()
+	require("sparks.feedback").clear()
+	clock.clear()
 	reset_runtime()
 	return false
 end
@@ -321,7 +428,24 @@ local function setup_input_events(group)
 					and vim.b.changedtick ~= previous.changedtick
 					and (line_count < previous.line_count or (cursor[1] == previous.row and #line < #previous.line))
 				if deleted then
-					M.emit({ effect = "explode", kind = "delete", text = "X" })
+					local removed = ""
+					if cursor[1] == previous.row then
+						local before, after = vim.fn.split(previous.line, "\\zs"), vim.fn.split(line, "\\zs")
+						local first, last = 1, #before
+						while first <= #after and before[first] == after[first] do
+							first = first + 1
+						end
+						local tail = #after
+						while last >= first and tail >= first and before[last] == after[tail] do
+							last, tail = last - 1, tail - 1
+						end
+						removed = table.concat(before, "", first, math.min(last, first + 31))
+					end
+					M.emit({
+						effect = removed ~= "" and "debris" or "explode",
+						kind = "delete",
+						text = removed ~= "" and removed or "X",
+					})
 				end
 				snapshot()
 			end,
@@ -352,13 +476,18 @@ local function setup_integrations(group)
 		})
 	end
 	if integrations.diagnostics_clear.enabled then
+		for _, buf in ipairs(api.nvim_list_bufs()) do
+			if api.nvim_buf_is_loaded(buf) then
+				state.diagnostic_errors[buf] = count_errors(buf)
+			end
+		end
 		api.nvim_create_autocmd("DiagnosticChanged", {
 			group = group,
 			callback = function(args)
 				local before = state.diagnostic_errors[args.buf] or 0
 				local after = count_errors(args.buf)
 				state.diagnostic_errors[args.buf] = after
-				if before > 0 and after == 0 then
+				if before > 0 and after == 0 and args.buf == api.nvim_get_current_buf() then
 					M.emit({
 						effect = integrations.diagnostics_clear.effect,
 						intensity = integrations.diagnostics_clear.intensity,
@@ -374,6 +503,7 @@ local function setup_integrations(group)
 				group = group,
 				pattern = pattern,
 				callback = function()
+					require("sparks.companion").activity(true)
 					M.emit({
 						effect = integrations.test_success.effect,
 						intensity = integrations.test_success.intensity,
@@ -387,14 +517,26 @@ end
 
 local function preview()
 	local effects = particles.effect_names()
-	for index, effect in ipairs(effects) do
-		vim.defer_fn(function()
-			M.emit({ effect = effect, text = effect, intensity = 1.5, force = true, throttle = false })
-		end, (index - 1) * 450)
-	end
+	local index, next_at, win = 1, 0, api.nvim_get_current_win()
+	clock.add("tour", function(_, elapsed)
+		if not config.options.enabled or not api.nvim_win_is_valid(win) or api.nvim_get_current_win() ~= win then
+			return false
+		end
+		if elapsed >= next_at then
+			M.emit({ effect = effects[index], text = effects[index], intensity = 1.5, force = true, throttle = false })
+			index, next_at = index + 1, elapsed + 1.4
+		end
+		return index <= #effects
+	end)
 end
 
 function M.setup(options)
+	if package.loaded["sparks.gallery"] then
+		require("sparks.gallery").close()
+	end
+	if package.loaded["sparks.showcase"] then
+		require("sparks.showcase").close()
+	end
 	local previous_options = config.options
 	config.setup(options)
 	local validation_error
@@ -404,6 +546,20 @@ function M.setup(options)
 		if not particles.has_effect(effect) then
 			validation_error = "sparks.nvim: unknown default effect '" .. tostring(effect) .. "'"
 			break
+		end
+	end
+	if not validation_error then
+		for _, steps in pairs(config.options.scenes) do
+			for _, step in ipairs(steps) do
+				if not particles.has_effect(step.effect) then
+					validation_error = "sparks.nvim: unknown scene effect '" .. step.effect .. "'"
+				end
+			end
+		end
+		for _, name in pairs(config.options.phrases) do
+			if not config.options.scenes[name] and not require("sparks.scenes").builtins[name] then
+				validation_error = "sparks.nvim: unknown phrase scene '" .. name .. "'"
+			end
 		end
 	end
 	if not validation_error then
@@ -427,18 +583,62 @@ function M.setup(options)
 		config.options = previous_options
 		error(validation_error, 2)
 	end
+	clock.clear()
+	require("sparks.feedback").clear()
+	require("sparks.companion").close()
 	reset_runtime()
+	clock.configure(config.options)
 	create_highlights()
 	local group = api.nvim_create_augroup("Sparks", { clear = true })
 	api.nvim_create_autocmd("ColorScheme", { group = group, callback = create_highlights })
 	setup_input_events(group)
 	setup_integrations(group)
+	require("sparks.feedback").setup(group)
+	require("sparks.scenes").setup(group)
+	require("sparks.companion").setup()
 	api.nvim_create_user_command("SparksToggle", function()
 		vim.notify("Sparks: " .. (M.toggle() and "enabled" or "disabled"))
 	end, { force = true })
 	api.nvim_create_user_command("SparksTest", preview, { force = true })
-	api.nvim_create_user_command("SparksPreview", preview, { force = true })
+	api.nvim_create_user_command("SparksPreview", function()
+		require("sparks.gallery").open()
+	end, { force = true })
+	api.nvim_create_user_command("SparksScene", function(args)
+		local ok, reason = M.play(args.args)
+		if not ok then
+			vim.notify("sparks.nvim: " .. reason, vim.log.levels.WARN)
+		end
+	end, {
+		nargs = 1,
+		force = true,
+		complete = function()
+			return require("sparks.scenes").names()
+		end,
+	})
+	api.nvim_create_user_command("SparksShowcase", function(args)
+		require("sparks.showcase").open(args.args ~= "" and args.args or "stars")
+	end, {
+		nargs = "?",
+		force = true,
+		complete = function()
+			return { "stars", "sand", "assemble" }
+		end,
+	})
+	api.nvim_create_user_command("SparksCompanion", function()
+		require("sparks.companion").toggle()
+	end, { force = true })
 	return M
+end
+
+function M.play(name)
+	if not config.options.enabled or is_excluded() then
+		return false, "disabled_or_excluded"
+	end
+	return require("sparks.scenes").play(name)
+end
+
+function M.highlight(range)
+	return require("sparks.feedback").highlight(range)
 end
 
 return M

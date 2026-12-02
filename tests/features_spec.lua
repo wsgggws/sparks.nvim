@@ -1,0 +1,622 @@
+local api = vim.api
+local sparks = require("sparks")
+local config = require("sparks.config")
+local particles = require("sparks.particles")
+local clock = require("sparks.clock")
+local failures, total = 0, 0
+-- Tests opt independent features in explicitly so task counts remain meaningful.
+local function setup(options)
+	return sparks.setup(vim.tbl_deep_extend("force", {
+		companion = { enabled = false },
+		phrases = {},
+		combo = { meter = false },
+		feedback = { yank = false, paste = false, search = false, undo = false },
+		render = { avoid_text = false, prefer_whitespace = false },
+	}, options or {}))
+end
+
+local function eq(expected, actual)
+	assert(vim.deep_equal(expected, actual), "expected " .. vim.inspect(expected) .. ", got " .. vim.inspect(actual))
+end
+
+local function test(name, run)
+	total = total + 1
+	local ok, err = xpcall(function()
+		setup({ enable_sound = false, enable_shake = false, throttle = 0 })
+		run()
+	end, debug.traceback)
+	if ok then
+		io.stdout:write("ok " .. total .. " - " .. name .. "\n")
+	else
+		failures = failures + 1
+		io.stderr:write("not ok " .. total .. " - " .. name .. "\n" .. err .. "\n")
+	end
+	sparks.disable()
+	vim.g.sparks_enabled = nil
+	vim.b.sparks_enabled = nil
+end
+
+local function marks(buf)
+	return api.nvim_buf_get_extmarks(buf, api.nvim_get_namespaces()["sparks.feedback"], 0, -1, { details = true })
+end
+
+local function press(key)
+	for _, mapping in ipairs(api.nvim_buf_get_keymap(0, "n")) do
+		if mapping.lhs == key then
+			mapping.callback()
+			return
+		end
+	end
+	error("missing gallery mapping " .. key)
+end
+
+test("the complete experience is on by default and can be explicitly disabled", function()
+	sparks.setup()
+	local options = config.options
+	eq(true, options.feedback.enabled)
+	for _, feature in ipairs({ "yank", "paste", "search", "undo" }) do
+		eq(true, options.feedback[feature])
+	end
+	eq(true, options.companion.enabled)
+	eq(true, options.combo.meter)
+	eq(true, options.render.transparent)
+	eq(true, options.render.avoid_text)
+	eq(true, options.render.prefer_whitespace)
+	eq("celebrate", options.phrases[":spark:"])
+	for _, integration in pairs(options.integrations) do
+		eq(true, integration.enabled)
+	end
+	eq(1, clock.stats().jobs)
+	sparks.setup({
+		feedback = { enabled = false },
+		companion = { enabled = false },
+		phrases = {},
+		combo = { meter = false },
+	})
+	eq(false, config.options.feedback.enabled)
+	eq(false, config.options.companion.enabled)
+	eq({}, config.options.phrases)
+	eq(0, clock.stats().jobs)
+end)
+
+test("legacy and signature trajectories agree at 20, 30 and 60 FPS", function()
+	local function run(effect, fps)
+		config.setup({ animation_fps = fps, duration = 2000 })
+		particles.init(100, 60)
+		math.randomseed(1024)
+		particles.spawn(50, 30, 8, effect, "玥♥")
+		for _ = 1, fps do
+			particles.update(1 / fps)
+		end
+		local result = {}
+		for _, p in ipairs(particles.particles) do
+			result[#result + 1] =
+				{ math.floor(p.x * 1e5 + 0.5), math.floor(p.y * 1e5 + 0.5), p.char, math.floor(p.life + 0.5) }
+		end
+		return result
+	end
+	for _, effect in ipairs({ "confetti", "fizz", "firework", "ripple", "orbit", "sakura", "constellation" }) do
+		local baseline = run(effect, 30)
+		assert(#baseline > 0, effect .. " unexpectedly empty")
+		eq(baseline, run(effect, 20))
+		eq(baseline, run(effect, 60))
+	end
+end)
+
+test("custom effects retain a 30 Hz update and life contract", function()
+	local updates = 0
+	assert(sparks.register_effect("legacy-clock", {
+		chars = { "*" },
+		life = { 60, 60 },
+		update = function()
+			updates = updates + 1
+		end,
+	}))
+	particles.init(100, 100)
+	particles.spawn(50, 50, 1, "legacy-clock")
+	for _ = 1, 60 do
+		particles.update(1 / 60)
+	end
+	eq(30, updates)
+	assert(math.abs(particles.particles[1].life - 30) < 1e-6)
+end)
+
+test("fireworks launch then burst and constellation forms Unicode text", function()
+	particles.init(100, 100)
+	particles.spawn(50, 50, 24, "firework")
+	eq(
+		1,
+		vim.tbl_count((function()
+			local positions = {}
+			for _, p in ipairs(particles.particles) do
+				positions[p.x .. ":" .. p.y] = true
+			end
+			return positions
+		end)())
+	)
+	particles.update(0.55)
+	local first = particles.particles[1]
+	assert(first.x ~= particles.particles[2].x or first.y ~= particles.particles[2].y)
+	particles.init(100, 100)
+	particles.spawn(50, 50, 2, "constellation", "玥♥")
+	particles.update(0.65)
+	eq("玥", particles.particles[1].char)
+	eq("♥", particles.particles[2].char)
+	particles.update(0.4)
+	assert(particles.particles[1].opacity < 1)
+end)
+
+test("all personalized palettes and glyphs survive combo heat", function()
+	local bindings = {
+		["@"] = "nghuhu",
+		["/"] = "yueyue",
+		["&"] = "manman",
+		["+"] = "shenyiao",
+		["\\"] = "yueyue",
+		["?"] = "manman",
+		["!"] = "nghuhu",
+		["`"] = "shenyiao",
+		["-"] = "shenyiao",
+		["*"] = "nghuhu",
+		["("] = "yueyue",
+		["["] = "manman",
+		["{"] = "yueyue",
+		["<"] = "manman",
+		[">"] = "nghuhu",
+		["="] = "shenyiao",
+		[";"] = "manman",
+		[","] = "yueyue",
+		["."] = "nghuhu",
+		["'"] = "shenyiao",
+		['"'] = "nghuhu",
+		[":"] = "manman",
+		["~"] = "yueyue",
+		["^"] = "shenyiao",
+	}
+	setup({ triggers = bindings })
+	for key, value in pairs(bindings) do
+		eq(value, config.options.triggers[key])
+	end
+	for _, effect in ipairs({ "nghuhu", "yueyue", "manman", "shenyiao" }) do
+		particles.init(100, 100)
+		math.randomseed(16)
+		particles.spawn(50, 50, 10, effect)
+		local ordinary = vim.deepcopy(particles.particles)
+		particles.init(100, 100)
+		math.randomseed(16)
+		particles.spawn(50, 50, 10, effect, nil, "fire")
+		eq(ordinary, particles.particles)
+	end
+end)
+
+test("spawn work and memory remain bounded for oversized emissions", function()
+	particles.init(100, 100)
+	particles.spawn(50, 50, 1000000000, "ripple")
+	eq(config.options.max_particles, #particles.particles)
+	eq(false, sparks.emit({ effect = "ripple", intensity = 0 / 0 }))
+end)
+
+test("budget pressure reduces quality and cancellation leaves no queued job", function()
+	clock.configure({ animation_fps = 120, performance = { frame_budget_ms = 0.1 } })
+	config.options.performance.frame_budget_ms = 0.1
+	clock.add("load", function()
+		local start = (vim.uv or vim.loop).hrtime()
+		while (vim.uv or vim.loop).hrtime() - start < 1000000 do
+		end
+	end)
+	assert(vim.wait(200, function()
+		return clock.stats().frames >= 4
+	end))
+	assert(clock.stats().quality < 1)
+	sparks.disable()
+	eq(0, clock.stats().jobs)
+	vim.wait(30)
+	eq(0, clock.stats().jobs)
+end)
+
+test("global and buffer switches override forced events", function()
+	vim.b.sparks_enabled = false
+	eq(false, sparks.emit({ effect = "ripple", force = true }))
+	vim.b.sparks_enabled = nil
+	vim.g.sparks_enabled = false
+	eq(false, sparks.emit({ effect = "ripple", force = true }))
+end)
+
+test("text avoidance protects wide text and selects a nearby empty emission cell", function()
+	setup({
+		position = "cursor",
+		render = { avoid_text = true, prefer_whitespace = true, offset = { x = 0, y = 0 } },
+	})
+	api.nvim_buf_set_lines(0, 0, -1, false, { "", "", "", "", "", "\t中文abc", "", "", "", "", "" })
+	api.nvim_win_set_cursor(0, { 6, 1 })
+	vim.cmd("redraw")
+	local window = require("sparks.window")
+	window.capture(config.options)
+	window.create(config.options)
+	local occupied = window.occupied_cells()
+	local protected = 0
+	local grid = {}
+	for y = 1, window.state.height do
+		grid[y] = {}
+		for x = 1, window.state.width do
+			grid[y][x] = { char = "✦", color = "SparksString" }
+			if occupied[y][x] then
+				protected = protected + 1
+			end
+		end
+	end
+	assert(protected >= 7, "wide characters were not captured")
+	window.protect(grid, config.options)
+	for y, row in ipairs(occupied) do
+		for x in pairs(row) do
+			eq(nil, grid[y][x])
+		end
+	end
+	local x, y = window.emission_cell(config.options)
+	eq(nil, occupied[y][x])
+end)
+
+test("a failing custom animation releases its overlay and permits a new animation", function()
+	local old_notify = vim.notify
+	local errors = {}
+	vim.notify = function(message)
+		errors[#errors + 1] = message
+	end
+	local ok, err = pcall(function()
+		assert(sparks.register_effect("failing-update", {
+			chars = { "x" },
+			update = function()
+				error("intentional failure")
+			end,
+		}))
+		sparks.emit({ effect = "failing-update" })
+		assert(vim.wait(200, function()
+			return #errors > 0
+		end))
+		eq(0, clock.stats().jobs)
+		eq(false, require("sparks.window").is_valid())
+		eq(true, sparks.emit({ effect = "ripple" }))
+		assert(vim.wait(100, function()
+			return require("sparks.window").is_valid()
+		end))
+	end)
+	vim.notify = old_notify
+	assert(ok, err)
+end)
+
+test("geometry cache follows a buffer switch with identical changedticks", function()
+	local window = require("sparks.window")
+	local win, original = api.nvim_get_current_win(), api.nvim_get_current_buf()
+	local first, second = api.nvim_create_buf(true, false), api.nvim_create_buf(true, false)
+	api.nvim_buf_set_lines(first, 0, -1, false, { "AAAA" })
+	api.nvim_buf_set_lines(second, 0, -1, false, { " B" })
+	eq(api.nvim_buf_get_changedtick(first), api.nvim_buf_get_changedtick(second))
+	api.nvim_win_set_buf(win, first)
+	vim.cmd("redraw")
+	local before = vim.deepcopy(window.content_cells(win))
+	api.nvim_win_set_buf(win, second)
+	vim.cmd("redraw")
+	assert(not vim.deep_equal(before, window.content_cells(win)))
+	api.nvim_win_set_buf(win, original)
+	api.nvim_buf_delete(first, { force = true })
+	api.nvim_buf_delete(second, { force = true })
+end)
+
+test("transparent particles leave the visual selection clear", function()
+	setup({ position = "cursor", render = { avoid_text = false, avoid_selection = true, offset = { x = 0, y = 0 } } })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "abcdefghijkl" })
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	vim.cmd("normal! v2l")
+	vim.cmd("redraw")
+	local window = require("sparks.window")
+	window.capture(config.options)
+	window.create(config.options)
+	local grid = {}
+	for y = 1, window.state.height do
+		grid[y] = {}
+		for x = 1, window.state.width do
+			grid[y][x] = { char = "*" }
+		end
+	end
+	window.protect(grid, config.options)
+	local removed = 0
+	for _, row in ipairs(grid) do
+		removed = removed + window.state.width - vim.tbl_count(row)
+	end
+	api.nvim_feedkeys(api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
+	assert(removed >= 3, "visual selection was covered")
+end)
+
+test("gallery tunes and copies settings and restores all original options", function()
+	local original = vim.deepcopy(config.options)
+	local origin = api.nvim_get_current_win()
+	vim.cmd("SparksPreview")
+	assert(vim.b.sparks_gallery)
+	local overlay = require("sparks.window").state
+	assert(vim.wait(100, function()
+		return overlay.win ~= nil
+	end))
+	assert(
+		api.nvim_win_get_config(overlay.win).zindex > api.nvim_win_get_config(overlay.target_win).zindex,
+		"preview particles are hidden behind the gallery"
+	)
+	press("+")
+	press("p")
+	press("l")
+	press("]")
+	press(">")
+	press("y")
+	assert(vim.fn.getreg('"'):find("preset", 1, true))
+	require("sparks.gallery").close()
+	eq(original, config.options)
+	eq(origin, api.nvim_get_current_win())
+	eq(0, clock.stats().jobs)
+end)
+
+test("disable and setup inside a preview cannot resurrect previous settings", function()
+	vim.cmd("SparksPreview")
+	sparks.disable()
+	eq(false, config.options.enabled)
+	eq(0, clock.stats().jobs)
+	sparks.enable()
+	vim.cmd("SparksPreview")
+	setup({ position = "bottom-right", preset = "zen" })
+	eq("bottom-right", config.options.position)
+	eq("zen", config.options.preset)
+end)
+
+test("closing the gallery window restores options and releases its autocmds", function()
+	local original = vim.deepcopy(config.options)
+	vim.cmd("SparksPreview")
+	api.nvim_win_close(0, true)
+	eq(original, config.options)
+	eq(0, clock.stats().jobs)
+	eq(false, pcall(api.nvim_get_autocmds, { group = "SparksGallery" }))
+end)
+
+test("range feedback uses byte columns and leaves Unicode buffer and mappings unchanged", function()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "local 名字 = '玥'", "return 名字" })
+	local buf = api.nvim_get_current_buf()
+	local before = api.nvim_buf_get_lines(buf, 0, -1, false)
+	local mappings = api.nvim_buf_get_keymap(buf, "n")
+	eq(true, sparks.highlight({ start = { 0, 6 }, finish = { 0, 12 }, duration = 120 }))
+	assert(vim.wait(100, function()
+		return #marks(buf) > 0
+	end))
+	local mark = marks(buf)[1]
+	eq(6, mark[3])
+	eq(12, mark[4].end_col)
+	eq(before, api.nvim_buf_get_lines(buf, 0, -1, false))
+	eq(mappings, api.nvim_buf_get_keymap(buf, "n"))
+	assert(vim.wait(300, function()
+		return #marks(buf) == 0
+	end))
+end)
+
+test("yank highlights automatically without overwriting operator mappings", function()
+	setup({ feedback = { yank = true } })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "copy me" })
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	vim.cmd("normal! yy")
+	assert(vim.wait(100, function()
+		return #marks(api.nvim_get_current_buf()) > 0
+	end))
+end)
+
+test("editing a highlighted range cancels stale extmarks", function()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "hello" })
+	local buf = api.nvim_get_current_buf()
+	sparks.highlight({ start = { 0, 0 }, finish = { 0, 5 } })
+	assert(vim.wait(100, function()
+		return #marks(buf) > 0
+	end))
+	api.nvim_buf_set_lines(buf, 0, -1, false, { "changed" })
+	assert(vim.wait(100, function()
+		return #marks(buf) == 0
+	end))
+end)
+
+test("paste and undo feedback observe existing commands without mapping them", function()
+	setup({ feedback = { paste = true, undo = true } })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "hello world" })
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	api.nvim_exec_autocmds("BufEnter", { buffer = 0 })
+	vim.fn.setreg('"', " inserted")
+	api.nvim_feedkeys("p", "xt", false)
+	api.nvim_exec_autocmds("TextChanged", { buffer = 0 })
+	assert(
+		vim.wait(100, function()
+			return #marks(api.nvim_get_current_buf()) > 0
+		end),
+		"paste was not highlighted"
+	)
+	api.nvim_exec_autocmds("BufEnter", { buffer = 0 })
+	require("sparks.feedback").highlight({ start = { 0, 0 }, finish = { 0, 1 }, duration = 1 })
+	vim.wait(40)
+	vim.cmd("normal! u")
+	api.nvim_exec_autocmds("TextChanged", { buffer = 0 })
+	assert(
+		vim.wait(100, function()
+			return #marks(api.nvim_get_current_buf()) > 0
+		end),
+		"undo was not highlighted"
+	)
+	for _, map in ipairs(api.nvim_buf_get_keymap(0, "n")) do
+		assert(map.lhs ~= "p" and map.lhs ~= "u")
+	end
+end)
+
+test("search navigation highlights the match at the destination", function()
+	setup({ feedback = { search = true } })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "hello target", "other target" })
+	vim.fn.setreg("/", "target")
+	vim.o.hlsearch = true
+	vim.v.hlsearch = 1
+	api.nvim_win_set_cursor(0, { 2, 6 })
+	api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })
+	assert(vim.wait(100, function()
+		return #marks(api.nvim_get_current_buf()) > 0
+	end))
+	eq(1, marks(api.nvim_get_current_buf())[1][2])
+end)
+
+test("scene steps execute in order and disabling cancels later steps", function()
+	setup({ scenes = { test = { { effect = "ripple" }, { delay = 100, effect = "firework" } } } })
+	eq(true, sparks.play("test"))
+	assert(vim.wait(90, function()
+		return #particles.particles > 0
+	end))
+	eq("ripple", particles.particles[1].type)
+	assert(vim.wait(200, function()
+		for _, particle in ipairs(particles.particles) do
+			if particle.type == "firework" then
+				return true
+			end
+		end
+	end))
+	sparks.play("test")
+	sparks.disable()
+	vim.wait(130)
+	eq(0, #particles.particles)
+	eq(0, clock.stats().jobs)
+end)
+
+test("short phrases trigger Unicode scenes once and longest match wins", function()
+	setup({ phrases = { ["玥"] = "love", ["爱玥"] = "focus" } })
+	local scenes = require("sparks.scenes")
+	scenes.input("爱")
+	scenes.input("玥")
+	assert(vim.wait(100, function()
+		return #particles.particles > 0
+	end))
+	eq("orbit", particles.particles[1].type)
+	local count = #particles.particles
+	scenes.input("爱")
+	scenes.input("玥")
+	eq(count, #particles.particles)
+end)
+
+test("real insert, combo shakes, and backspace events animate outside textlock", function()
+	sparks.setup({ show_on_insert = true, show_on_delete = true, enable_shake = true, throttle = 0 })
+	vim.v.errmsg = ""
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	api.nvim_feedkeys("i你好abc" .. api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
+	eq("你好abc", api.nvim_get_current_line())
+	assert(vim.wait(100, function()
+		return require("sparks.window").is_valid()
+	end))
+	assert(#particles.particles > 0)
+	api.nvim_feedkeys("A1234567890abc" .. api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
+	eq("", vim.v.errmsg)
+	api.nvim_feedkeys("A" .. api.nvim_replace_termcodes("<BS><BS><Esc>", true, false, true), "xt", false)
+	api.nvim_exec_autocmds("TextChangedI", { buffer = 0 })
+	eq("你好abc1234567890a", api.nvim_get_current_line())
+	local debris = false
+	for _, p in ipairs(particles.particles) do
+		if p.type == "debris" then
+			debris = true
+		end
+	end
+	assert(debris, "deleted text did not become debris")
+	eq("", vim.v.errmsg)
+end)
+
+test("phrases match actual inserted text and never join across a cursor jump", function()
+	setup({ show_on_insert = false, phrases = { ["abc"] = "celebrate" } })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	api.nvim_feedkeys("iabc" .. api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
+	assert(
+		vim.wait(150, function()
+			return #particles.particles > 0
+		end),
+		"phrase was not observed with insert particles disabled"
+	)
+	setup({ show_on_insert = false, phrases = { ["abc"] = "celebrate" } })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	api.nvim_feedkeys("iab" .. api.nvim_replace_termcodes("<Left>c<Esc>", true, false, true), "xt", false)
+	vim.wait(60)
+	eq(0, #particles.particles)
+end)
+
+test("the most specific project override wins without changing global triggers", function()
+	local cwd = vim.fn.getcwd()
+	setup({
+		triggers = { ["@"] = "nghuhu" },
+		projects = {
+			[vim.fn.fnamemodify(cwd, ":h")] = { preset = "zen" },
+			[cwd] = { preset = "subtle", position = "bottom-right" },
+		},
+	})
+	eq("subtle", config.options.preset)
+	eq("bottom-right", config.options.position)
+	eq("nghuhu", config.options.triggers["@"])
+end)
+
+test("showcases animate a disposable copy and preserve source text and undo", function()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "local 中文 = 42", "return 中文" })
+	local origin, source = api.nvim_get_current_win(), api.nvim_get_current_buf()
+	local before, tick, undo = api.nvim_buf_get_lines(source, 0, -1, false), vim.b.changedtick, vim.fn.undotree()
+	undo.synced = nil
+	for _, effect in ipairs({ "sand", "stars", "assemble" }) do
+		eq(true, require("sparks.showcase").open(effect))
+		assert(vim.b.sparks_showcase)
+		vim.wait(80)
+		require("sparks.showcase").close()
+		eq(origin, api.nvim_get_current_win())
+		eq(before, api.nvim_buf_get_lines(source, 0, -1, false))
+		eq(tick, vim.b.changedtick)
+		local after = vim.fn.undotree()
+		after.synced = nil
+		eq(undo, after)
+	end
+	eq(0, clock.stats().jobs)
+end)
+
+test("companion reacts to activity and closes with the plugin", function()
+	setup({ companion = { enabled = true } })
+	require("sparks.companion").activity(true)
+	assert(vim.wait(200, function()
+		for _, win in ipairs(api.nvim_list_wins()) do
+			local text = table.concat(api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false))
+			if text:find("(^o^)", 1, true) then
+				return true
+			end
+		end
+	end))
+	sparks.disable()
+	eq(0, clock.stats().jobs)
+end)
+
+test("the default companion hides when no empty dock is available", function()
+	setup({ companion = { enabled = true } })
+	local height, width = api.nvim_win_get_height(0), api.nvim_win_get_width(0)
+	local wrap = vim.wo.wrap
+	vim.wo.wrap = false
+	local lines = {}
+	for row = 1, height * 2 do
+		lines[row] = string.rep("X", width)
+	end
+	api.nvim_buf_set_lines(0, 0, -1, false, lines)
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	vim.cmd("normal! gg")
+	vim.cmd("redraw")
+	vim.wait(250)
+	local namespace = api.nvim_get_namespaces()["sparks.companion"]
+	for _, win in ipairs(api.nvim_list_wins()) do
+		eq(0, #api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), namespace, 0, -1, {}))
+	end
+	vim.wo.wrap = wrap
+end)
+
+test("invalid scene references and non-finite budgets fail before replacing config", function()
+	local original = config.options
+	eq(false, pcall(setup, { scenes = { nope = { { effect = "missing" } } } }))
+	eq(original, config.options)
+	eq(false, pcall(setup, { performance = { frame_budget_ms = 0 / 0 } }))
+	eq(original, config.options)
+end)
+
+if failures > 0 then
+	error(string.format("%d of %d feature tests failed", failures, total))
+end
+io.stdout:write("1.." .. total .. "\n")

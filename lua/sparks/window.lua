@@ -3,6 +3,7 @@ local api = vim.api
 local namespace = api.nvim_create_namespace("sparks.nvim")
 local particle_highlights = {}
 local particle_highlight_count = 0
+local content_cache
 
 M.state = {
 	buf = nil,
@@ -17,19 +18,35 @@ M.state = {
 	placement_signature = nil,
 }
 
-local function particle_highlight(group)
-	if particle_highlights[group] then
-		return particle_highlights[group]
+local function particle_highlight(group, opacity)
+	local level = math.max(0, math.min(8, math.floor((opacity or 1) * 8 + 0.5)))
+	if not vim.o.termguicolors then
+		level = 8
+	end
+	local key = group .. ":" .. level
+	if particle_highlights[key] then
+		return particle_highlights[key]
 	end
 	local ok, hl = pcall(api.nvim_get_hl, 0, { name = group, link = false })
 	if not ok or not next(hl) then
 		hl = api.nvim_get_hl(0, { name = "SparksString", link = false })
 	end
 	hl.blend = 0
+	if level < 8 then
+		local normal = api.nvim_get_hl(0, { name = "Normal", link = false })
+		local fg, bg = hl.fg or normal.fg or 0xffffff, normal.bg or (vim.o.background == "light" and 0xffffff or 0)
+		local value = 0
+		for _, shift in ipairs({ 16, 8, 0 }) do
+			local power = 2 ^ shift
+			local a, b = math.floor(fg / power) % 256, math.floor(bg / power) % 256
+			value = value + math.floor(b + (a - b) * level / 8) * power
+		end
+		hl.fg = value
+	end
 	particle_highlight_count = particle_highlight_count + 1
 	local name = "SparksParticle" .. particle_highlight_count
 	api.nvim_set_hl(0, name, hl)
-	particle_highlights[group] = name
+	particle_highlights[key] = name
 	return name
 end
 
@@ -58,7 +75,9 @@ local function cursor_anchor(win)
 	if win == api.nvim_get_current_win() then
 		return { row = vim.fn.winline() - 1, col = vim.fn.wincol() - 1 }
 	end
-	return { row = 0, col = 0 }
+	return api.nvim_win_call(win, function()
+		return { row = vim.fn.winline() - 1, col = vim.fn.wincol() - 1 }
+	end)
 end
 
 local function position(config)
@@ -98,12 +117,13 @@ local function close_window()
 	M.state.buf = nil
 end
 
-function M.capture(config)
-	local current_win = api.nvim_get_current_win()
+function M.capture(config, target)
+	local current_win = target and api.nvim_win_is_valid(target) and target or api.nvim_get_current_win()
 	if M.state.win == current_win and M.state.target_win and api.nvim_win_is_valid(M.state.target_win) then
 		current_win = M.state.target_win
 	end
 	M.state.target_win = current_win
+	M.state.locked = target ~= nil
 	M.state.anchor = cursor_anchor(current_win)
 	M.state.target_width, M.state.target_height = target_dimensions(current_win)
 	M.state.width, M.state.height = overlay_dimensions(config, current_win)
@@ -135,6 +155,13 @@ function M.create(config)
 		api.nvim_set_option_value("swapfile", false, { buf = M.state.buf })
 		api.nvim_set_option_value("modifiable", true, { buf = M.state.buf })
 		local pos = position(config)
+		local zindex = config.render.avoid_completion_menu and 40 or 150
+		if M.state.locked then
+			local parent = api.nvim_win_get_config(M.state.target_win)
+			if parent.relative ~= "" then
+				zindex = math.max(zindex, (parent.zindex or 50) + 1)
+			end
+		end
 		M.state.win = api.nvim_open_win(M.state.buf, false, {
 			relative = "win",
 			win = M.state.target_win,
@@ -146,7 +173,7 @@ function M.create(config)
 			border = config.border,
 			focusable = false,
 			noautocmd = true,
-			zindex = config.render.avoid_completion_menu and 40 or 150,
+			zindex = zindex,
 		})
 		local background = config.render.transparent and "SparksTransparentFloat" or "SparksFloat"
 		api.nvim_set_option_value(
@@ -191,8 +218,146 @@ function M.cursor_cell(config)
 	return anchor.col - pos.col + 1, anchor.row - pos.row + 1
 end
 
-function M.emission_cell()
-	return math.floor((M.state.width + 1) / 2), math.floor((M.state.height + 1) / 2)
+function M.emission_cell(config)
+	local x, y = math.floor((M.state.width + 1) / 2), math.floor((M.state.height + 1) / 2)
+	if config and config.render.prefer_whitespace and config.render.transparent then
+		local occupied = M.occupied_cells()
+		local best_distance = math.huge
+		local center_x, center_y = x, y
+		for row = 1, M.state.height do
+			for col = 1, M.state.width do
+				local distance = (center_x - col) ^ 2 + ((center_y - row) * 2) ^ 2
+				if not (occupied[row] and occupied[row][col]) and distance < best_distance then
+					x, y, best_distance = col, row, distance
+				end
+			end
+		end
+	end
+	return x, y
+end
+
+-- Read buffer geometry rather than screenstring(): the previous overlay may
+-- already cover the screen. Cache expensive screenpos calls between edits.
+function M.content_cells(win)
+	if not win or not api.nvim_win_is_valid(win) then
+		return {}
+	end
+	local buf = api.nvim_win_get_buf(win)
+	local width, height = target_dimensions(win)
+	local absolute = vim.fn.win_screenpos(win)
+	local view = api.nvim_win_call(win, vim.fn.winsaveview)
+	local signature = table.concat({
+		win,
+		buf,
+		absolute[1],
+		absolute[2],
+		api.nvim_buf_get_changedtick(buf),
+		view.topline,
+		view.leftcol,
+		view.skipcol or 0,
+		width,
+		height,
+		vim.wo[win].wrap and 1 or 0,
+	}, ":")
+	if not content_cache or content_cache.signature ~= signature then
+		local cells = {}
+		local last = api.nvim_win_call(win, function()
+			return vim.fn.line("w$")
+		end)
+		for row = view.topline, math.min(last, api.nvim_buf_line_count(buf)) do
+			local line = api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
+			local byte = 1
+			if not vim.wo[win].wrap and view.leftcol > 0 then
+				byte = math.max(1, vim.fn.virtcol2col(win, row, view.leftcol + 1))
+			end
+			local inspected = 0
+			local text = vim.fn.strcharpart(line:sub(byte), 0, width * height * 2)
+			for _, char in ipairs(vim.fn.split(text, "\\zs")) do
+				if inspected > width * height * 2 then
+					break
+				end
+				local pos = vim.fn.screenpos(win, row, byte)
+				if pos.row > 0 and not char:match("^%s+$") then
+					cells[pos.row] = cells[pos.row] or {}
+					for col = pos.col, pos.endcol do
+						cells[pos.row][col] = true
+					end
+				end
+				byte, inspected = byte + #char, inspected + 1
+			end
+		end
+		content_cache = { signature = signature, cells = cells }
+	end
+	return content_cache.cells
+end
+
+function M.occupied_cells()
+	local win = M.state.target_win
+	if not win or not api.nvim_win_is_valid(win) then
+		return {}
+	end
+	local cells = M.content_cells(win)
+	local absolute = vim.fn.win_screenpos(win)
+	local pos = position(require("sparks.config").options)
+	local occupied = {}
+	for y = 1, M.state.height do
+		local source = cells[absolute[1] + pos.row + y - 1]
+		occupied[y] = {}
+		for x = 1, M.state.width do
+			occupied[y][x] = source and source[absolute[2] + pos.col + x - 1] or nil
+		end
+	end
+	return occupied
+end
+
+function M.protect(grid, config)
+	if not config.render.transparent then
+		return
+	end
+	local occupied = config.render.avoid_text and M.occupied_cells() or {}
+	local mode = api.nvim_get_mode().mode
+	if config.render.avoid_selection and (mode == "v" or mode == "V" or mode == "\022") then
+		local win = M.state.target_win
+		if win == api.nvim_get_current_win() then
+			local first, last = vim.fn.getpos("v"), vim.fn.getpos(".")
+			local a = vim.fn.screenpos(win, first[2], first[3])
+			local b = vim.fn.screenpos(win, last[2], last[3])
+			if a.row > 0 and b.row > 0 then
+				local origin, pos = vim.fn.win_screenpos(win), position(config)
+				if a.row > b.row or (a.row == b.row and a.col > b.col) then
+					a, b = b, a
+				end
+				for y = 1, M.state.height do
+					local row = origin[1] + pos.row + y - 1
+					if row >= a.row and row <= b.row then
+						occupied[y] = occupied[y] or {}
+						for x = 1, M.state.width do
+							local col = origin[2] + pos.col + x - 1
+							local selected = mode == "V"
+								or (mode == "\022" and col >= math.min(a.col, b.col) and col <= math.max(
+									a.endcol,
+									b.endcol
+								))
+								or (mode == "v" and (row > a.row or col >= a.col) and (row < b.row or col <= b.endcol))
+							if selected then
+								occupied[y][x] = true
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	for y, row in ipairs(grid) do
+		for x, cell in pairs(row) do
+			for col = x, x + math.max(1, vim.fn.strdisplaywidth(cell.char)) - 1 do
+				if occupied[y] and occupied[y][col] then
+					row[x] = nil
+					break
+				end
+			end
+		end
+	end
 end
 
 function M.check_and_update(config)
@@ -203,7 +368,7 @@ function M.check_and_update(config)
 		M.capture(config)
 	end
 	local current_win = api.nvim_get_current_win()
-	if current_win ~= M.state.win and current_win ~= M.state.target_win then
+	if not M.state.locked and current_win ~= M.state.win and current_win ~= M.state.target_win then
 		M.capture(config)
 		M.state.placement_signature = nil
 	end
@@ -241,7 +406,10 @@ local function render_row(row, width)
 			if display_col + char_width - 1 <= width then
 				table.insert(chunks, char)
 				if cell.color then
-					table.insert(marks, { start_col = byte_col, end_col = byte_col + #char, color = cell.color })
+					table.insert(
+						marks,
+						{ start_col = byte_col, end_col = byte_col + #char, color = cell.color, opacity = cell.opacity }
+					)
 				end
 				byte_col = byte_col + #char
 				display_col = display_col + char_width
@@ -273,7 +441,7 @@ function M.render_grid(grid)
 		for _, mark in ipairs(marks) do
 			api.nvim_buf_set_extmark(M.state.buf, namespace, y - 1, mark.start_col, {
 				end_col = mark.end_col,
-				hl_group = particle_highlight(mark.color),
+				hl_group = particle_highlight(mark.color, mark.opacity),
 				strict = false,
 			})
 		end
@@ -283,6 +451,7 @@ end
 function M.reset_highlights()
 	particle_highlights = {}
 	particle_highlight_count = 0
+	content_cache = nil
 end
 
 function M.close()
@@ -295,6 +464,8 @@ function M.close()
 	M.state.target_width = 0
 	M.state.target_height = 0
 	M.state.placement_signature = nil
+	M.state.locked = false
+	content_cache = nil
 end
 
 function M.is_valid()

@@ -276,7 +276,7 @@ require("sparks").setup({
   projects = {
     ["~/work/demo"] = { preset = "streamer", position = "bottom-right" },
   },
-  companion = { enabled = true, zodiac = "random" },
+  companion = { enabled = true, zodiac = "random", right_padding = 12 },
 })
 ```
 
@@ -316,12 +316,25 @@ require("sparks").highlight({
 4 秒后自动结束，也可用 `q`、`Esc` 或 `Enter` 退出。小精灵默认开启，会保留一个低工作量的时钟任务。
 
 小精灵有 12 套纯 ASCII 生肖造型，每套都有待机、输入活跃和成功表情，并保留成功跳跃动画。
-每个生肖使用独立的约 9～12 行轮廓，细化耳、角、口鼻、身体、四肢与尾巴；马采用披甲战马，龙采用腾空的中国长龙，
-可查看[完整 ASCII 图鉴](docs/companions.md)。浮窗从原来的右侧停靠点恰好左移自身宽度，
-并根据造型尺寸寻找空白位置，保护正文和选区；窄窗口会限制位置以避免越界。
+每个生肖使用独立的约 10～12 行轮廓，马是没有装备的普通马，蛇是单眼侧视的扁长尖头与盘绕蛇身，
+龙采用腾空的中国长龙，可查看[完整 ASCII 图鉴](docs/companions.md)。
+生肖画布默认距离当前编辑窗口右边缘 **12 个英文字符宽（12 列）**，由 `right_padding` 配置。
+它会寻找空白位置以保护正文和选区；窄窗口空间不足时缩小留白，避免越界。
+
+| 生肖 | 专属循环动作 | 生肖 | 专属循环动作 |
+| --- | --- | --- | --- |
+| 鼠 | 细长尾巴摆动 | 马 | 踏步、抬蹄和鬃毛摆动 |
+| 牛 | 扇动耳朵 | 羊 | 抖动胡须 |
+| 虎 | 带环纹的长尾甩动 | 猴 | 招手和卷尾变化 |
+| 兔 | 折耳、动鼻子 | 鸡 | 低头啄食 |
+| 龙 | 浮游和龙须摆动 | 狗 | 摇尾、吐舌喘气 |
+| 蛇 | 分叉舌头伸缩，眼睛不眨动 | 猪 | 鼻孔收缩、喷出鼻息 |
+
+动作使用四相位循环，待机较慢，输入时加快，成功时提速并跳跃。每个生肖的画布以全部动作的
+联合边界确定，尾巴、耳朵等部位运动时不会引起浮窗尺寸和停靠位置抖动。
 
 ```lua
-companion = { enabled = true, zodiac = "random" } -- 默认：每次启动随机选择
+companion = { enabled = true, zodiac = "random", right_padding = 12 } -- 默认：每次启动随机选择
 -- companion = { enabled = true, zodiac = "year" } -- 按本地当前公历年份
 -- companion = { enabled = true, zodiac = "dragon" } -- 固定为龙，也可以写 "龙"
 ```

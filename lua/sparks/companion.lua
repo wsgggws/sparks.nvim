@@ -70,9 +70,9 @@ function M.setup()
 		end
 		local now = uv.now()
 		local mood = now - success_at < 1800 and "success" or (now - active_at < 900 and "active" or "idle")
-		local lines, sprite_width, sprite_height = zodiac.frame(M.selected(), mood, math.floor(elapsed * 5))
-		-- Move exactly one full sprite width left from the original right dock.
-		local col = math.max(0, width - sprite_width * 2 - 1)
+		local rate = mood == "idle" and 2 or (mood == "success" and 6 or 4)
+		local lines, sprite_width, sprite_height = zodiac.frame(M.selected(), mood, math.floor(elapsed * rate))
+		local col = math.max(0, width - sprite_width - config.options.companion.right_padding)
 		if width < sprite_width or height < sprite_height + 1 then
 			hide()
 			return

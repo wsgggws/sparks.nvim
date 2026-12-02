@@ -271,7 +271,7 @@ require("sparks").setup({
   phrases = { ["hello stars"] = "personal" },
   phrase_cooldown = 3000,
   projects = { ["~/work/demo"] = { preset = "streamer", position = "bottom-right" } },
-  companion = { enabled = true, zodiac = "random" },
+  companion = { enabled = true, zodiac = "random", right_padding = 12 },
 })
 ```
 
@@ -317,13 +317,21 @@ non-truecolor terminals; transparent themes use `Normal`'s background or a light
 The companion includes twelve **printable ASCII** zodiac sprites, each with idle,
 typing, and success expressions plus the existing success jump. Its dock adapts to
 the sprite's dimensions and avoids text and visual selections. Each animal has its
-own detailed 9–12 line silhouette with characteristic ears, horns, face, body, legs,
-and tail, including an armoured warhorse and a compact airborne Chinese dragon;
-see the [ASCII catalog](docs/companions.md). The dock moves exactly one
-sprite width left from its original right-edge position, clamped to the window.
+own detailed 10–12 line silhouette, including an ordinary horse, a single-eyed snake
+in profile with a coiled body, and a compact airborne Chinese dragon; see the
+[ASCII catalog](docs/companions.md). Its canvas has **12 English-character columns**
+of right padding within the active editing window, configurable with `right_padding`.
+Narrow windows reduce this padding to keep the sprite inside the window.
+
+Each animal has its own four-phase motion: rat tail swaying, ox ear flapping, tiger
+tail whipping, rabbit ear/nose twitching, dragon floating/whiskers, snake tongue flicking,
+horse stepping/mane movement, goat beard swaying, monkey waving/curling tail, rooster
+pecking, dog tail wagging/panting, and pig snout movement/snorting. Snake eyes do not blink.
+Idle motions are slower; typing and success speed them up. Canvas dimensions use the
+union of all poses, so articulated parts never make the dock resize or jitter.
 
 ```lua
-companion = { enabled = true, zodiac = "random" } -- Default: random once per Neovim process
+companion = { enabled = true, zodiac = "random", right_padding = 12 } -- Default: once per Neovim process
 -- companion = { enabled = true, zodiac = "year" } -- Current local Gregorian year
 -- companion = { enabled = true, zodiac = "dragon" } -- Fixed animal; Chinese names also work
 ```

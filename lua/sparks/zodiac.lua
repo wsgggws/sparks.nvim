@@ -34,7 +34,7 @@ local sprites = {
 		[[      \          /]],
 		[[       \__    __/]],
 		[[        __\__/__              __________]],
-		[[       /  {eye}     \______.-----'          `.]],
+		[[       /  {eye}     \{ear}_.-----'          `.]],
 		[[      /    ___                           \__]],
 		[[     |    (o o)                           |  \]],
 		[[      \_______/|         ____      ___    |   )]],
@@ -63,7 +63,7 @@ local sprites = {
 		[[       | | |_____| | |]],
 		[[       | /         \ |]],
 		[[       /   {left}     {right}   \]],
-		[[      |       Y       |]],
+		[[      |       {nose}       |]],
 		[[     = \    \_|_/    / =]],
 		[[        `-.  |_|  .-']],
 		[[        /  `-----'  \]],
@@ -74,7 +74,7 @@ local sprites = {
 		[[   ___..-' {eye}   `-.]],
 		[[  <___  .----.  _/]],
 		[[      \_\/\_/ /   _..------------.]],
-		[[        \\ / /_.-' /\/\/\/\/\   `-.]],
+		[[        {whisker} / /_.-' /\/\/\/\/\   `-.]],
 		[[         \/ /   _/            \_    _>]],
 		[[         / /_.-' __..---------'_.-']],
 		[[     ___/ /__/\_/  /        _.-']],
@@ -83,27 +83,31 @@ local sprites = {
 		[[      (____)               (____)]],
 	},
 	snake = {
-		[[           .-""""-.]],
-		[[          /  {left}  {right}  \]],
-		[[          \   __   /--<]],
-		[[           `-.  .-']],
-		[[             |  |]],
-		[[        .----'  `----.]],
-		[[      .'   .------.   `.]],
-		[[     /   .'  .--.  `.   \]],
-		[[     \   `---'  `---'   /]],
-		[[      `-.____________.-']],
+		[[                 ______]],
+		[[             _.-' {eye}    `-.]],
+		[[           .'   _____    __>{tongue}]],
+		[[           `---'    /   /]],
+		[[                 .'  .']],
+		[[                /   /]],
+		[[       __..----'   `----..__]],
+		[[     .'   .------------.   `.]],
+		[[    /   .'   .------.   `.   \]],
+		[[    \   `---'        `---'   /]],
+		[[     `-._________________.-']],
 	},
 	horse = {
-		[[          ,/\_]],
-		[[         / {eye}  \;,]],
-		[[    ____/  /|   |;;        ____]],
-		[[   /___  _/ |   /;;______/_____\_]],
-		[[   \___\/  /   /;;|  o  o  o   `-.     __]],
-		[[       o--/   /===|====+====+====  \___//]],
-		[[        \/   /___|____/\____/\____/___/]],
-		[[        /   /  /   /    |  |  |  |]],
-		[[       /___/  /___/    /__/  /__/]],
+		[[          /\ /\]],
+		[[         /  V  \{mane}]],
+		[[        / {eye}     |;;]],
+		[[      _/    .---' ;;]],
+		[[     (___.-'    /;;____]],
+		[[           /   /       `-.]],
+		[[       ___/   /           \    _,]],
+		[[      /                   |__//]],
+		[[      |     __________    |]],
+		[[      |    /|        |   /|]],
+		[[      |   | |        |  | |]],
+		[[     /____|/_/      /___|/_/]],
 	},
 	goat = {
 		[[           __.--.__]],
@@ -113,7 +117,7 @@ local sprites = {
 		[[           / {eye} \____]],
 		[[          /  ._     `--..____       /]],
 		[[          \__  /|            `.   /]],
-		[[             V |    ____      | /]],
+		[[             {beard} |    ____      | /]],
 		[[              /|   /    \     |/]],
 		[[             / |  |     |  || |]],
 		[[            /__|__|     |__||_|]],
@@ -153,7 +157,7 @@ local sprites = {
 		[[    \ \_/ /     \ \_/ /]],
 		[[     \___|   Y   |___/]],
 		[[         \  ___  /]],
-		[[          \ \_/ /]],
+		[[          \ {pant} /]],
 		[[          /`---'\]],
 		[[         /|     |\]],
 		[[        (_|_____|_)]],
@@ -164,8 +168,8 @@ local sprites = {
 		[[    /                   \]],
 		[[   /    {left}           {right}    \]],
 		[[  |      .---------.      |]],
-		[[  |     /           \     |]],
-		[[  |     |  O     O  |     | @]],
+		[[  |     /           \     |{breath}]],
+		[[  |     |  {snout}  |     | @]],
 		[[   \    \___________/    /-']],
 		[[    `-.               .-']],
 		[[       `---._____.---']],
@@ -230,29 +234,49 @@ function M.choose(value, year)
 	return sprites[value] and value or aliases[value]
 end
 
+local bounds = {}
+
+local function pose(name, mood, phase)
+	local lines = vim.deepcopy(assert(sprites[name], "unknown zodiac: " .. tostring(name)))
+	local variables
+	lines, variables = require("sparks.zodiac_motion").apply(name, lines, phase)
+	local happy = mood == "success" and name ~= "snake"
+	variables.eyes, variables.eye = happy and "^ ^" or "o o", happy and "^" or "o"
+	variables.left, variables.right = variables.eyes:sub(1, 1), variables.eyes:sub(3, 3)
+	for row, line in ipairs(lines) do
+		lines[row] = line:gsub("{([%a_]+)}", function(key)
+			return assert(variables[key], "unknown zodiac part: " .. key)
+		end):gsub(" +$", "")
+	end
+	return lines
+end
+
 function M.frame(name, mood, phase)
-	local eyes = mood == "success" and "^ ^"
-		or (mood == "active" and ((phase or 0) % 2 == 0 and "o o" or "o -") or "- -")
-	local eye = mood == "success" and "^" or (mood == "active" and ((phase or 0) % 2 == 0 and "o" or "-") or "-")
-	local lines, width, indent = {}, 0, math.huge
-	for row, line in ipairs(assert(sprites[name], "unknown zodiac: " .. tostring(name))) do
-		lines[row] =
-			line:gsub("{eyes}", eyes):gsub("{eye}", eye):gsub("{left}", eyes:sub(1, 1)):gsub("{right}", eyes:sub(3, 3))
-		lines[row] = lines[row]:gsub(" +$", "")
-		if lines[row] ~= "" then
-			indent = math.min(indent, #lines[row]:match("^ *"))
+	phase = math.floor(phase or 0) % 4
+	-- Use the union of all poses: moving ears/tails must never move the dock.
+	if not bounds[name] then
+		local left, right, height = math.huge, 0, 0
+		for _, state in ipairs({ "idle", "active", "success" }) do
+			for step = 0, 3 do
+				local lines = pose(name, state, step)
+				height = math.max(height, #lines)
+				for _, line in ipairs(lines) do
+					if line ~= "" then
+						left = math.min(left, #line:match("^ *"))
+						right = math.max(right, #line)
+					end
+				end
+			end
 		end
+		bounds[name] = { left = left, width = right - left, height = height }
 	end
-	-- Report the ink bounding box, excluding shared template indentation.
-	indent = indent == math.huge and 0 or indent
-	for row, line in ipairs(lines) do
-		lines[row] = line:sub(indent + 1)
-		width = math.max(width, #lines[row])
+	local box = bounds[name]
+	local lines = pose(name, mood, phase)
+	for row = 1, box.height do
+		local line = (lines[row] or ""):sub(box.left + 1)
+		lines[row] = line .. string.rep(" ", box.width - #line)
 	end
-	for row, line in ipairs(lines) do
-		lines[row] = line .. string.rep(" ", width - #line)
-	end
-	return lines, width, #lines
+	return lines, box.width, box.height
 end
 
 return M

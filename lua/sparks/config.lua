@@ -80,7 +80,7 @@ M.defaults = {
 	phrases = { [":spark:"] = "celebrate", [":love:"] = "love", [":zen:"] = "focus" },
 	phrase_cooldown = 3000,
 	projects = {},
-	companion = { enabled = true, zodiac = "random" },
+	companion = { enabled = true, zodiac = "random", right_padding = 12 },
 	render = {
 		mode = "fixed",
 		radius = 6,
@@ -214,6 +214,10 @@ local function validate(options)
 	assert_number(options.feedback, "duration", 1, 5000)
 	assert_number(options.feedback, "max_cells", 1, 10000)
 	assert_number(options, "phrase_cooldown", 0)
+	assert_number(options.companion, "right_padding", 0, 200)
+	if options.companion.right_padding % 1 ~= 0 then
+		error("sparks.nvim: companion.right_padding must be an integer", 3)
+	end
 	if not require("sparks.zodiac").valid(options.companion.zodiac) then
 		error(
 			"sparks.nvim: companion.zodiac must be 'random', 'year', or a Chinese zodiac name (e.g. 'dragon' or '龙')",

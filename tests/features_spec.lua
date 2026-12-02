@@ -58,6 +58,7 @@ test("the complete experience is on by default and can be explicitly disabled", 
 		eq(true, options.feedback[feature])
 	end
 	eq(true, options.companion.enabled)
+	eq(12, options.companion.right_padding)
 	eq(true, options.combo.meter)
 	eq(true, options.render.transparent)
 	eq(true, options.render.avoid_text)
@@ -617,25 +618,23 @@ test("all twelve zodiac sprites use printable ASCII and animate without resizing
 	for _, name in ipairs(names) do
 		local idle, width, height = zodiac.frame(name, "idle")
 		local touches_left, touches_right = false, false
-		for _, line in ipairs(idle) do
-			touches_left = touches_left or line:sub(1, 1) ~= " "
-			touches_right = touches_right or line:sub(-1) ~= " "
-		end
-		assert(touches_left and touches_right, name .. " reports padding as sprite width")
 		local signature = table.concat(idle, "\n")
 		assert(not seen[signature], "duplicate zodiac sprite: " .. name)
 		seen[signature] = true
 		for _, mood in ipairs({ "idle", "active", "success" }) do
-			for phase = 0, 1 do
+			for phase = 0, 3 do
 				local lines, frame_width, frame_height = zodiac.frame(name, mood, phase)
 				eq(width, frame_width)
 				eq(height, frame_height)
 				for _, line in ipairs(lines) do
+					touches_left = touches_left or line:sub(1, 1) ~= " "
+					touches_right = touches_right or line:sub(-1) ~= " "
 					eq(width, #line)
 					assert(not line:find("[^\032-\126]"), name .. " contains non-ASCII characters")
 				end
 			end
 		end
+		assert(touches_left and touches_right, name .. " reports padding beyond its full animation")
 	end
 	eq("dragon", zodiac.choose("龙"))
 	eq("rat", zodiac.choose("鼠"))
@@ -652,6 +651,66 @@ test("year selection follows the twelve-year cycle with a Gregorian January boun
 	eq("horse", zodiac.choose("year", 2026))
 	eq("goat", zodiac.choose("year", 2027))
 	eq(zodiac.choose("year", tonumber(os.date("%Y"))), zodiac.choose("year"))
+end)
+
+test("every zodiac moves anatomical features beyond eye expressions", function()
+	local zodiac = require("sparks.zodiac")
+	for _, name in ipairs(zodiac.names()) do
+		local base = zodiac.frame(name, "active", 0)
+		local changed = false
+		for phase = 1, 3 do
+			local lines = zodiac.frame(name, "active", phase)
+			for row, line in ipairs(lines) do
+				for col = 1, #line do
+					local a, b = base[row]:sub(col, col), line:sub(col, col)
+					if a ~= b and ((a:match("[^ oO%^%-]") ~= nil) or (b:match("[^ oO%^%-]") ~= nil)) then
+						changed = true
+					end
+				end
+			end
+		end
+		assert(changed, name .. " only changes its eyes")
+	end
+end)
+
+test("snake flicks its forked tongue while its single eye and coiled body stay still", function()
+	local zodiac = require("sparks.zodiac")
+	local retracted, width, height = zodiac.frame("snake", "active", 0)
+	local extended = zodiac.frame("snake", "active", 2)
+	assert(not table.concat(retracted):find("--<", 1, true))
+	assert(table.concat(extended):find("--<", 1, true))
+	local changed_rows = 0
+	for row, line in ipairs(retracted) do
+		if line ~= extended[row] then
+			changed_rows = changed_rows + 1
+		end
+	end
+	eq(1, changed_rows)
+	for phase = 0, 3 do
+		local lines, w, h = zodiac.frame("snake", "active", phase)
+		eq(width, w)
+		eq(height, h)
+		eq(retracted[2], lines[2])
+	end
+end)
+
+test("companion right padding is configurable in English character columns", function()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	for _, padding in ipairs({ 12, 5, 0 }) do
+		setup({ companion = { enabled = true, zodiac = "horse", right_padding = padding } })
+		local namespace = api.nvim_get_namespaces()["sparks.companion"]
+		assert(vim.wait(200, function()
+			for _, win in ipairs(api.nvim_list_wins()) do
+				if #api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), namespace, 0, -1, {}) > 0 then
+					local placement = api.nvim_win_get_config(win)
+					eq(padding, api.nvim_win_get_width(placement.win) - placement.col - placement.width)
+					return true
+				end
+			end
+		end))
+	end
+	eq(false, pcall(setup, { companion = { right_padding = -1 } }))
+	eq(false, pcall(setup, { companion = { right_padding = 1.5 } }))
 end)
 
 test("random zodiac is stable across setup and toggle and does not reseed particle randomness", function()
@@ -714,7 +773,7 @@ test("fixed Chinese and English selections render the requested zodiac at its ac
 						eq(expected, api.nvim_buf_get_lines(buf, 0, -1, false))
 						eq(width, api.nvim_win_get_width(win))
 						eq(height, api.nvim_win_get_height(win))
-						eq(math.max(0, api.nvim_win_get_width(0) - width * 2 - 1), api.nvim_win_get_config(win).col)
+						eq(math.max(0, api.nvim_win_get_width(0) - width - 12), api.nvim_win_get_config(win).col)
 						return true
 					end
 				end

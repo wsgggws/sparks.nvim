@@ -77,14 +77,16 @@ test("word motions accelerate, counts coalesce, and direct line targets land pro
 	assert(math.abs(state().target - 41 / 99) < 0.001)
 	keys("75G")
 	assert(math.abs(state().target - 74 / 99) < 0.001)
-	vim.wait(400)
+	vim.wait(500)
 	eq("idle", state().action)
 	eq(0, clock.stats().jobs)
 end)
 
-test("boundary motions and unsupported combinations do not trigger a skill", function()
+test("file boundaries do not prevent climbing, while unsupported combinations stay quiet", function()
 	api.nvim_win_set_cursor(0, { 1, 0 })
 	keys("h")
+	assert(state().target < 0.5)
+	vim.wait(150)
 	eq("idle", state().action)
 	keys("fk")
 	eq("idle", state().action)
@@ -94,8 +96,88 @@ test("boundary motions and unsupported combinations do not trigger a skill", fun
 	eq("idle", state().action)
 	keys("yj")
 	eq("idle", state().action)
-	keys("gk")
-	eq("idle", state().action)
+end)
+
+test("single h/j steps visibly move at different heights even in short windows", function()
+	local actor = require("sparks.wukong")
+	local function row()
+		actor.refresh()
+		return assert(state().surfaces.actor).row
+	end
+	for _, start in ipairs({ 0.5, 0.6 }) do
+		for _, key in ipairs({ "h", "j" }) do
+			assert(sparks.wukong_action({ kind = "climb", target = start }))
+			vim.wait(150)
+			local before = row()
+			keys(key)
+			vim.wait(180)
+			assert(key == "h" and row() < before or key == "j" and row() > before, key .. " did not visibly move")
+		end
+	end
+	vim.cmd("split")
+	local split = api.nvim_get_current_win()
+	api.nvim_win_set_height(split, 9)
+	assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+	vim.wait(150)
+	local before = row()
+	keys("j")
+	vim.wait(180)
+	local after = row()
+	api.nvim_win_close(split, true)
+	assert(after > before, "short-window single step was rounded away")
+end)
+
+test("gg/G always reach tree endpoints even when the file cursor cannot move", function()
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	keys("gg")
+	eq(0, state().target)
+	vim.wait(400)
+	assert(state().position < 0.001)
+	assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+	vim.wait(150)
+	api.nvim_win_set_cursor(0, { 100, 0 })
+	keys("G")
+	eq(1, state().target)
+	vim.wait(400)
+	assert(state().position > 0.999)
+end)
+
+test("LazyVim expression mappings for j/k and display-line motions climb correctly", function()
+	vim.keymap.set("n", "j", "v:count == 0 ? 'gj' : 'j'", { expr = true })
+	vim.keymap.set("n", "k", "v:count == 0 ? 'gk' : 'k'", { expr = true })
+	keys("j")
+	local down = state().target
+	keys("k")
+	local up = state().target
+	vim.keymap.del("n", "j")
+	vim.keymap.del("n", "k")
+	assert(down > 0.5, "mapped gj did not climb down")
+	assert(up < down, "mapped gk did not climb up")
+end)
+
+test("reversing direction cancels the previous destination immediately", function()
+	keys("20j")
+	local before = state().position
+	keys("h")
+	assert(state().target < before, "h kept moving toward the old downward destination")
+end)
+
+test("line-start/end and backward-word extensions preserve native cursor behavior", function()
+	keys("$")
+	eq("staff", state().action)
+	eq(#api.nvim_get_current_line() - 1, api.nvim_win_get_cursor(0)[2])
+	assert(state().target > 0.5)
+	keys("0")
+	eq(0, api.nvim_win_get_cursor(0)[2])
+	local top = state().target
+	assert(top < 0.5)
+	keys("^")
+	assert(state().target <= top)
+	api.nvim_win_set_cursor(0, { 50, 15 })
+	local before = state().target
+	keys("ge")
+	assert(api.nvim_win_get_cursor(0)[2] < 15)
+	assert(state().target < before)
 end)
 
 test("mapped motions retain native behavior while macros and normal commands stay quiet", function()
@@ -324,6 +406,50 @@ test("skill switches and invalid configuration preserve the existing configurati
 	local previous = require("sparks.config").options
 	eq(false, pcall(sparks.setup, { wukong = { rest = { interval = -1 } } }))
 	eq(previous, require("sparks.config").options)
+end)
+
+test("Wukong has a left-facing muzzle and ears, with fiery-eye rays only to the left", function()
+	local art = require("sparks.wukong_art")
+	local idle = art.frame("idle", 0)
+	assert(idle[3]:match("^%s*%("), "rounded muzzle must project left")
+	local eye, ear = idle[2]:find("o", 1, true), idle[2]:find("@", 1, true)
+	assert(eye and ear and eye < ear, "the visible eye must be left of the monkey ear")
+	for phase = 0, 3 do
+		local search = art.frame("search", phase)
+		local pupil = assert(search[2]:find("O", 1, true))
+		local ray = search[2]:find("-", 1, true)
+		if ray then
+			assert(ray < pupil, "fiery-eye rays face right")
+		end
+		assert(not search[2]:sub(pupil + 1):find("-", 1, true))
+	end
+end)
+
+test("effect expansion keeps the body anchored and all ASCII poses within compact bounds", function()
+	local art = require("sparks.wukong_art")
+	local idle = art.frame("idle", 0)
+	local crown = assert(idle[1]:find(".", 1, true))
+	for _, kind in ipairs({ "idle", "climb", "word", "staff", "search", "cloud", "top", "bottom", "land" }) do
+		for phase = 0, 3 do
+			local lines = art.frame(kind, phase, false)
+			assert(#lines <= 6 and art.width(kind) <= 11)
+			for _, line in ipairs(lines) do
+				assert(#line <= art.width(kind))
+				assert(not line:find("[^\032-\126]"))
+			end
+			local band = assert(lines[1]:find(".", 1, true))
+			eq(crown - art.body_width, band - art.width(kind))
+		end
+	end
+	local actor = require("sparks.wukong")
+	actor.refresh()
+	local base = assert(state().surfaces.actor).col + crown - 1
+	for _, kind in ipairs({ "search", "cloud", "staff" }) do
+		assert(sparks.wukong_action(kind))
+		actor.refresh()
+		local lines = art.frame(kind, 0)
+		eq(base, assert(state().surfaces.actor).col + lines[1]:find(".", 1, true) - 1)
+	end
 end)
 
 if failures > 0 then

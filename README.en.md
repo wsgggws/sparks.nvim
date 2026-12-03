@@ -291,7 +291,7 @@ count, frame cost, quality, and active jobs for statuslines. Global/buffer switc
 ## Normal Mode: Wukong Climbing
 
 The active window's right edge is an invisible tree. Only a small ASCII half-body is
-visible (up to 6 columns × 5 rows at rest). It stays still when idle and retreats in
+visible, facing left (up to 7 columns × 6 rows at rest). It stays still when idle and retreats in
 about 100ms on entering insert/replace mode. Existing typing effects and triggers remain intact.
 
 ![Recorded Wukong navigation, search and break reminder](assets/wukong.gif)
@@ -300,13 +300,19 @@ about 100ms on entering insert/replace mode. Existing typing effects and trigger
 | --- | --- |
 | `h/k`, left/up arrows | Climb up |
 | `j/l`, right/down arrows | Climb down |
-| `w/e/W/E`; `b/B` | Faster downward/upward climbing |
+| `gj/gk` | Down/up; compatible with LazyVim's default mappings |
+| `w/e/W/E`; `b/B/ge/gE` | Faster downward/upward climbing |
+| `0/^/$` | Staff-assisted climb: up at line start/first nonblank, down at line end |
 | `gg/G` | Cloud to the top/bottom; explicit line counts land proportionally |
 | Confirmed `/ ?`, `n/N/*/#` | Fiery eyes after a successful movement to a match |
 
-Counts coalesce into one motion. Ctrl combinations, folds, marks, edit operators and
-jump plugins have no dedicated gestures in this first version. The actor avoids text,
+Single steps travel at least one visible row. File cursor boundaries do not constrain
+the independent tree height; gg/G always reach its endpoints. Eye rays extend left
+only, and effect expansion keeps the body's horizontal anchor fixed. Clouds finish
+with a short grab/crouch pose. Counts coalesce instead of queueing. Ctrl combinations,
+folds, marks, edit operators and jump plugins have no dedicated gestures. The actor avoids text,
 selections and floating UI; each split remembers its height but only the active one renders.
+Staff gestures use `skills.word`, occupy at most 10×6 cells, and need no extra option.
 
 ```lua
 wukong = {
@@ -327,10 +333,10 @@ terminals without them use session time. Lost focus pauses counting; long suspen
 ignored. A due reminder waits for a safe normal-mode pause. Its transparent cloud scene
 lasts about 2.4s, followed by at most 6s of static text. Any input dismisses it and still executes.
 
-Use `:SparksWukong [on|off|toggle]` and `:SparksRest [now|snooze|dismiss|mute|resume]`.
+Use `:SparksWukong [on|off|toggle|status]` and `:SparksRest [now|snooze|dismiss|mute|resume]`.
 The latter supports a preview, a five-minute snooze, dismissal, and session muting.
 `status().wukong` reports motion, height, reminder progress, and the timing mode.
-The retained [first-version design](docs/wukong-normal-mode-design.md) is in Chinese.
+The retained [design](docs/wukong-normal-mode-design.md) is in Chinese.
 
 ## Showcases
 

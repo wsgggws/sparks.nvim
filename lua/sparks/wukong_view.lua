@@ -67,9 +67,11 @@ end
 function M.draw(id, placement, items, blocked)
 	local surface = surfaces[id]
 	api.nvim_set_hl(0, "SparksWukongClear", { bg = "NONE", blend = 100 })
-	api.nvim_set_hl(0, "SparksWukongGold", { fg = 0xe5b75a, bg = "NONE", blend = 0 })
-	api.nvim_set_hl(0, "SparksWukongEyes", { fg = 0xff8748, bg = "NONE", bold = true, blend = 0 })
-	api.nvim_set_hl(0, "SparksWukongCloud", { fg = 0xa6baca, bg = "NONE", blend = 0 })
+	local light = vim.o.background == "light"
+	api.nvim_set_hl(0, "SparksWukongGold", { fg = light and 0x865900 or 0xe5b75a, bg = "NONE", blend = 0 })
+	api.nvim_set_hl(0, "SparksWukongFace", { fg = light and 0x80542f or 0xd8b08a, bg = "NONE", blend = 0 })
+	api.nvim_set_hl(0, "SparksWukongEyes", { fg = light and 0xb33812 or 0xff8748, bg = "NONE", bold = true, blend = 0 })
+	api.nvim_set_hl(0, "SparksWukongCloud", { fg = light and 0x526779 or 0xa6baca, bg = "NONE", blend = 0 })
 	placement.style, placement.focusable, placement.zindex = "minimal", false, 45
 	if not surface or not api.nvim_win_is_valid(surface.win) then
 		local buf = api.nvim_create_buf(false, true)

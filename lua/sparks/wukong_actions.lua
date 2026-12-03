@@ -24,7 +24,7 @@ function M.flush()
 	if before.win ~= after.win or before.buf ~= after.buf then
 		return
 	end
-	if before.row == after.row and before.col == after.col then
+	if event.kind == "search" and before.row == after.row and before.col == after.col then
 		return
 	end
 	if event.direction == nil then
@@ -68,6 +68,9 @@ local single = {
 	E = { "word", 1 },
 	b = { "word", -1 },
 	B = { "word", -1 },
+	["0"] = { "staff", -1 },
+	["^"] = { "staff", -1 },
+	["$"] = { "staff", 1 },
 	n = { "search" },
 	N = { "search" },
 	["*"] = { "search" },
@@ -94,6 +97,10 @@ local function key(raw, typed)
 	if prefix == "g" then
 		if key == "g" then
 			command("cloud", -1, digits == "" and 0 or "line")
+		elseif key == "j" or key == "k" then
+			command("climb", key == "k" and -1 or 1)
+		elseif key == "e" or key == "E" then
+			command("word", -1)
 		else
 			prefix, digits = "", ""
 		end
@@ -112,7 +119,7 @@ local function key(raw, typed)
 		digits = ""
 	else
 		-- Do not interpret the argument of f/m/'/z etc. as a basic movement key.
-		skip = vim.tbl_contains({ "f", "F", "t", "T", "m", "'", "`", "z", '"', "@", "q" }, key)
+		skip = vim.tbl_contains({ "f", "F", "t", "T", "m", "'", "`", "z", '"', "@", "q", "r", "[", "]", "<C-W>" }, key)
 		prefix, digits = "", ""
 	end
 end

@@ -22,10 +22,10 @@ Example local run on 2026-12-03, Neovim 0.12.6, macOS arm64:
 
 | Scope | Result |
 | --- | ---: |
-| 1,000 admissions | 30.51 ms |
-| Frame p50 | 0.144 ms |
-| Frame p95 | 0.347 ms |
-| Frame max | 0.664 ms |
+| 1,000 admissions | 16.33 ms |
+| Frame p50 | 0.074 ms |
+| Frame p95 | 0.166 ms |
+| Frame max | 0.460 ms |
 
 This is a smoke measurement, not a cross-machine performance guarantee. A headless
 Neovim frame measures API submission; terminal redraw performance needs an attached UI.

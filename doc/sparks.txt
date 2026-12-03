@@ -334,8 +334,9 @@ COMMANDS                                                  *sparks-commands*
     stars. Source text, registers, and undo history are preserved. Automatically
     closes after four seconds; q/Esc/Enter also exit.
 
-:SparksWukong [on|off|toggle]                              *:SparksWukong*
+:SparksWukong [on|off|toggle|status]                       *:SparksWukong*
     Toggle the normal-mode actor and its reminder independently of particles.
+    status reports action, tree height/target, visibility and reminder timing.
 
 :SparksRest [now|snooze|dismiss|mute|resume]                   *:SparksRest*
     Preview a break reminder, postpone by wukong.rest.snooze minutes, dismiss
@@ -442,19 +443,27 @@ presentation latency. :checkhealth sparks includes recent frame telemetry.
 NORMAL-MODE WUKONG                                         *sparks-wukong*
 
 An invisible tree occupies the active editing window's right edge. The actor
-shows at most a 6x5 ASCII half-body; clouds and eyes use at most 10x6 cells.
+shows a left-facing 7x6 ASCII half-body; clouds use 10x6 and eyes 11x6 cells.
 It avoids text and popup windows. Visual selections hide the actor by default.
 Only one actor appears; splits remember their own heights. Small windows hide
 or reduce it. Entering insert/replace mode retracts it in about 100ms; leaving
 those modes restores it in about 140ms. Typing particles are unchanged.
 
-First-version motions:
+Supported motions:
     h/k and left/up arrows     climb up
     j/l and right/down arrows  climb down
-    w/e/W/E; b/B               accelerate down; up
+    gj/gk                     down/up, including LazyVim expression mappings
+    w/e/W/E; b/B/ge/gE         accelerate down; up
+    0/^/$                     staff-assisted line start up; line end down
     gg/G                      cloud to top/bottom (counts: line proportion)
     confirmed / ?, n/N/*/#     fiery eyes after a successful move to a match
 
+Single steps move at least one visible row. File boundaries do not prevent
+climbing, and gg/G reach the tree endpoints even if the cursor cannot move.
+Direction reversal starts at the current visible position. Body anchoring
+is stable as effects expand left; eye rays never face right. Cloud movement
+takes 320ms, followed by a 100ms top grab or landing crouch.
+Staff gestures use skills.word and at most 10x6 cells; no extra option is needed.
 Counts coalesce instead of queueing gestures. Search input, canceled/failed
 searches, macros, and programmatic cursor changes do not animate skills.
 Ctrl combinations, folds, marks, edit operators and jump plugins have no
@@ -491,8 +500,8 @@ Any input dismisses it and still executes. If text cannot fit without covering
 code, a notification is used. Sound and screen shake are not added.
 
 wukong_action(kind)                                *sparks.wukong_action()*
-    Explicitly play "climb", "word", "cloud", or "search" while normal mode is
-    active. Returns true, or false and inactive/skill_disabled/unknown_action.
+    Explicitly play "climb", "word", "staff", "cloud", or "search" in normal
+    mode. Returns true, or false and inactive/skill_disabled/unknown_action.
     Optional table: {kind=..., direction=-1|0|1, count=1, target=0..1}.
     Invalid numeric values return invalid_action. Normal input needs no API call.
 

@@ -21,6 +21,8 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 - A default 30-minute focus-aware break reminder with transparent UI-wide
   clouds, deferred delivery, input-through dismissal, snooze and session mute.
 - Retained and simplified first-version design and native-input regression tests.
+- Staff-assisted 0/^/$ and backward ge/gE navigation; :SparksWukong status
+  reports height and visibility without recording keystrokes.
 - Launch/burst fireworks, ripples, orbital stars, petals, Unicode text assembly, and deletion debris.
 - Interactive `:SparksPreview` with preset/placement/speed tuning and copyable configuration.
 - Manual named scenes, project overrides, combo status, and read-only `stars`, `sand`, and `assemble` showcases.
@@ -33,6 +35,11 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Fixed
 
+- Wukong no longer drops LazyVim gj/gk mappings or gg/G at file boundaries.
+  Small-window steps now move at least one visible row; reversals cancel old destinations.
+- Wukong's left-facing profile, round muzzle, curled ear, hands and circlet are
+  redrawn; eye rays extend left and expanded effects retain the body anchor.
+- Cloud poses now end in a top grab or landing crouch, with light-theme colors.
 - Physics and lifetimes no longer depend on display FPS; legacy custom updates use 30 Hz.
 - Combo heat cannot overwrite personalized palettes or glyphs.
 - Disabled animations, replaced scenes, and closed previews cannot leave pending timers running.

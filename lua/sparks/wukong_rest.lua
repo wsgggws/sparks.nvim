@@ -3,6 +3,7 @@ local uv = vim.uv or vim.loop
 local api = vim.api
 local clock = require("sparks.clock")
 local view = require("sparks.wukong_view")
+local art = require("sparks.wukong_art")
 local timer, linger, ready, redraw
 local state = {}
 local generation = 0
@@ -80,11 +81,12 @@ local function draw(elapsed, message_only)
 	if not message_only and not options.reduced_motion then
 		-- A bounded path across the UI, with sparse clouds around the edges.
 		local flight = math.max(0, math.min(1, (p - 0.125) / 0.6))
-		local x = math.floor(math.max(0, width - 10) * (1 - flight))
+		local kind = p < 0.125 and "idle" or "cloud"
+		local x = math.floor(math.max(0, width - art.width(kind)) * (1 - flight))
 		local y = p < 0.125 and math.floor(height / 2) or math.min(2, height - 1)
-		items[#items + 1] = { y, x, " .===.", "SparksWukongGold" }
-		items[#items + 1] = { math.min(y + 1, height - 1), x, "( /o\\)", "SparksWukongGold" }
-		items[#items + 1] = { math.min(y + 2, height - 1), x, "(_(_)_)", "SparksWukongCloud" }
+		for row, line in ipairs(art.frame(kind, math.floor(flight * 4), false)) do
+			items[#items + 1] = { y + row - 1, x, line, art.color(kind, row) }
+		end
 		for index = 0, math.min(12, math.floor(width / 12)) do
 			local col = (index * 13 + math.floor(p * 9)) % math.max(1, width - 5)
 			items[#items + 1] = { height - 1, col, "_(_)_", "SparksWukongCloud" }

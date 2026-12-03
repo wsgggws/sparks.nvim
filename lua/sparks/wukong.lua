@@ -8,7 +8,7 @@ local art = require("sparks.wukong_art")
 local view = require("sparks.wukong_view")
 local rest = require("sparks.wukong_rest")
 local locations = {}
-local group, running, scheduled, transition, tween, last_win
+local group, running, scheduled, transition, tween, settle, last_win
 local generation, last_input = 0, -math.huge
 local last_skill = {}
 local current_action = "idle"
@@ -47,6 +47,9 @@ local function location(win)
 end
 
 local function advance()
+	if settle and uv.now() - settle.started >= 100 then
+		settle, current_action = nil, "idle"
+	end
 	if not tween then
 		return
 	end
@@ -54,8 +57,16 @@ local function advance()
 	local smooth = t * t * (3 - 2 * t)
 	locations[tween.win] = tween.from + (tween.target - tween.from) * smooth
 	if t >= 1 then
+		local previous = tween
 		tween = nil
 		current_action = "idle"
+		if previous.kind == "cloud" and not config.options.wukong.reduced_motion then
+			settle = {
+				started = uv.now(),
+				kind = previous.target == 0 and "top" or (previous.target == 1 and "bottom" or "land"),
+			}
+			current_action = "land"
+		end
 	end
 end
 
@@ -65,7 +76,7 @@ function M.refresh()
 	end
 	advance()
 	if not allowed() or rest.status().playing then
-		tween, transition, current_action = nil, nil, "idle"
+		tween, settle, transition, current_action = nil, nil, nil, "idle"
 		view.close("actor")
 		return
 	end
@@ -92,18 +103,18 @@ function M.refresh()
 		return
 	end
 	if win ~= last_win then
-		last_win, tween, current_action = win, nil, "idle"
+		last_win, tween, settle, current_action = win, nil, nil, "idle"
 	end
-	local kind = tween and tween.kind or "idle"
-	local phase = tween and math.floor((kind == "cloud" and (now - tween.started) or now) / 70) or 0
-	local lines = art.frame(kind, phase, config.options.wukong.reduced_motion)
+	local kind = tween and tween.kind or (settle and settle.kind or "idle")
+	local phase = tween and math.floor(now / (kind == "word" and 50 or 70)) or 0
+	if tween and kind == "cloud" then
+		phase = math.min(3, math.floor((now - tween.started) / tween.duration * 4))
+	end
+	local lines = art.frame(kind, phase, config.options.wukong.reduced_motion, tween and tween.direction or 0)
 	if visual or width < 20 then
 		lines = { lines[1], lines[2], lines[3] }
 	end
-	local canvas_width = 6
-	if kind == "search" or kind == "cloud" then
-		canvas_width = 10
-	end
+	local canvas_width = art.width(kind)
 	local visible = canvas_width
 	if transition then
 		local t = math.min(1, (now - transition.started) / transition.duration)
@@ -116,14 +127,14 @@ function M.refresh()
 		view.close("actor")
 		return
 	end
-	local y = math.floor(location(win) * math.max(0, height - 6))
+	local y = math.floor(location(win) * math.max(0, height - 6) + 0.5)
 	local items = {}
 	for row, line in ipairs(lines) do
 		items[#items + 1] = {
 			row - 1,
 			0,
 			line:sub(1, visible),
-			kind == "search" and row == 2 and "SparksWukongEyes" or "SparksWukongGold",
+			art.color(kind, row),
 		}
 	end
 	view.draw("actor", {
@@ -157,14 +168,14 @@ local function animate()
 			return false
 		end
 		M.refresh()
-		return tween ~= nil or transition ~= nil
+		return tween ~= nil or settle ~= nil or transition ~= nil
 	end, function()
 		view.close("actor")
-		tween, transition = nil, nil
+		tween, settle, transition = nil, nil, nil
 	end)
 end
 
-local known = { climb = true, word = true, cloud = true, search = true }
+local known = { climb = true, word = true, staff = true, cloud = true, search = true }
 
 function M.action(event)
 	if type(event) == "string" then
@@ -188,11 +199,12 @@ function M.action(event)
 		return false, "inactive"
 	end
 	advance()
+	settle = nil
 	local win, now = api.nvim_get_current_win(), uv.now()
 	local from = location(win)
 	local kind, dir = event.kind, event.direction or 0
 	local skills = config.options.wukong.skills
-	local key = kind == "search" and "eyes" or kind
+	local key = kind == "search" and "eyes" or (kind == "staff" and "word" or kind)
 	if not skills[key] then
 		if dir ~= 0 and skills.climb then
 			kind = "climb"
@@ -200,26 +212,32 @@ function M.action(event)
 			return false, "skill_disabled"
 		end
 	end
-	local ratio = ({ climb = 0.03, word = 0.07, cloud = 0.35, search = 0.12 })[kind] or 0
+	local ratio = ({ climb = 0.03, word = 0.07, staff = 0.12, cloud = 0.35, search = 0.12 })[kind] or 0
 	local count = math.max(1, math.min(1000000, tonumber(event.count) or 1))
 	local intensity = ({ subtle = 0.7, balanced = 1, streamer = 1.25 })[config.options.wukong.intensity]
-	local target = (tween and tween.win == win and tween.target or from)
-		+ dir * math.min(0.7, ratio * count ^ 0.45 * intensity)
+	-- Quantize destinations to terminal rows so short windows never swallow a key.
+	local span = math.max(1, api.nvim_win_get_height(win) - 6)
+	local minimum = (kind == "word" or kind == "staff") and 2 or 1
+	local steps = math.max(1, math.floor(math.max(minimum, ratio * span * intensity) * count ^ 0.45 + 0.5))
+	-- Reversals start from the visible position, instead of an old destination.
+	local base = tween and tween.win == win and tween.direction == dir and tween.target or from
+	local target = dir == 0 and from or (math.floor(base * span + 0.5) + dir * steps) / span
 	if event.target == "line" then
 		target = (api.nvim_win_get_cursor(win)[1] - 1) / math.max(1, api.nvim_buf_line_count(0) - 1)
 	elseif type(event.target) == "number" then
 		target = event.target
 	end
 	target = math.max(0, math.min(1, target))
-	local cooldown = kind == "search" and 180 or (kind == "cloud" and 300 or 0)
+	local cooldown = kind == "search" and 180 or 0
 	if now - (last_skill[kind] or -math.huge) < cooldown then
 		kind = "climb"
 	else
 		last_skill[kind] = now
 	end
 	local duration = config.options.wukong.reduced_motion and 80
-		or (kind == "cloud" and 320 or (kind == "climb" and 120 or 220))
-	tween = { win = win, from = from, target = target, kind = kind, started = now, duration = duration }
+		or ({ climb = 120, word = 160, staff = 180, cloud = 320, search = 220 })[kind]
+	tween =
+		{ win = win, from = from, target = target, kind = kind, direction = dir, started = now, duration = duration }
 	current_action, last_win = kind, win
 	animate()
 	return true
@@ -245,7 +263,7 @@ end
 
 function M.close()
 	generation = generation + 1
-	running, scheduled, tween, transition, last_win = false, false, nil, nil, nil
+	running, scheduled, tween, settle, transition, last_win = false, false, nil, nil, nil, nil
 	current_action = "idle"
 	actions.close()
 	rest.close()
@@ -276,7 +294,7 @@ function M.setup()
 		callback = function()
 			local change = vim.v.event
 			if change.new_mode:match("^[iR]") then
-				tween, current_action = nil, "idle"
+				tween, settle, current_action = nil, nil, "idle"
 				transition = { kind = "hide", started = uv.now(), duration = 100 }
 				animate()
 			elseif change.new_mode == "n" and change.old_mode:match("^[iR]") then

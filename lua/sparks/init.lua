@@ -617,16 +617,30 @@ function M.setup(options)
 		local wukong = require("sparks.wukong")
 		if args.args == "on" or args.args == "off" then
 			wukong.toggle(args.args == "on")
+		elseif args.args == "status" then
+			local state = wukong.status()
+			vim.notify(
+				string.format(
+					"Wukong: %s; action=%s; height=%.0f%% -> %.0f%%; visible=%s; rest=%s",
+					state.enabled and "on" or "off",
+					state.action,
+					(1 - state.position) * 100,
+					(1 - state.target) * 100,
+					state.surfaces.actor and "yes" or "no",
+					state.rest.timing
+				),
+				vim.log.levels.INFO
+			)
 		elseif args.args == "" or args.args == "toggle" then
 			wukong.toggle()
 		else
-			vim.notify("sparks.nvim: SparksWukong expects on, off or toggle", vim.log.levels.INFO)
+			vim.notify("sparks.nvim: SparksWukong expects on, off, toggle or status", vim.log.levels.INFO)
 		end
 	end, {
 		nargs = "?",
 		force = true,
 		complete = function()
-			return { "on", "off", "toggle" }
+			return { "on", "off", "toggle", "status" }
 		end,
 	})
 	api.nvim_create_user_command("SparksRest", function(args)

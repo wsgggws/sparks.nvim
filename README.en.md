@@ -8,7 +8,8 @@ Physics-based typing feedback for Neovim. Particles can stay at the right edge o
 the cursor, inherit syntax colors, build combos, and celebrate editor events without blocking input.
 
 Typing plays particle animations only in insert/replace mode; leaving editing stops
-those animations immediately. Text/selection avoidance is enabled by default. Placement
+those particles immediately. A half-visible Wukong responds to normal-mode motions and searches.
+Text/selection avoidance is enabled by default. Placement
 remains right-center and sound defaults to off. Manual previews and public API calls
 can still play animations explicitly.
 
@@ -29,6 +30,7 @@ can still play animations explicitly.
 - Optional cross-platform sound playback. Sound is disabled by default.
 - Signature fireworks, ripples, orbits, petals, text assembly, and deletion debris.
 - Interactive gallery, manual scenes, project settings, and read-only showcases.
+- Normal-mode Wukong climbing, cloud somersaults, fiery eyes, and a 30-minute break reminder.
 
 ## Requirements
 
@@ -286,6 +288,50 @@ Project overrides resolve at setup using the longest matching directory path. Ca
 count, frame cost, quality, and active jobs for statuslines. Global/buffer switches
 (`vim.g.sparks_enabled`, `vim.b.sparks_enabled`) suppress even forced emissions.
 
+## Normal Mode: Wukong Climbing
+
+The active window's right edge is an invisible tree. Only a small ASCII half-body is
+visible (up to 6 columns × 5 rows at rest). It stays still when idle and retreats in
+about 100ms on entering insert/replace mode. Existing typing effects and triggers remain intact.
+
+![Recorded Wukong navigation, search and break reminder](assets/wukong.gif)
+
+| Motion | Gesture |
+| --- | --- |
+| `h/k`, left/up arrows | Climb up |
+| `j/l`, right/down arrows | Climb down |
+| `w/e/W/E`; `b/B` | Faster downward/upward climbing |
+| `gg/G` | Cloud to the top/bottom; explicit line counts land proportionally |
+| Confirmed `/ ?`, `n/N/*/#` | Fiery eyes after a successful movement to a match |
+
+Counts coalesce into one motion. Ctrl combinations, folds, marks, edit operators and
+jump plugins have no dedicated gestures in this first version. The actor avoids text,
+selections and floating UI; each split remembers its height but only the active one renders.
+
+```lua
+wukong = {
+  enabled = true, -- false disables Wukong and reminders, not typing particles
+  intensity = "balanced", -- subtle / balanced / streamer
+  reduced_motion = false,
+  skills = { climb = true, word = true, cloud = true, eyes = true },
+  rest = {
+    enabled = true, interval = 30, -- minutes
+    duration = 2400, snooze = 5, -- milliseconds / minutes
+    language = "zh", ascii_text = false, -- use en or ASCII text if preferred
+  },
+}
+```
+
+Reading and typing count toward the reminder. Focus events enable focused-time accounting;
+terminals without them use session time. Lost focus pauses counting; long suspend gaps are
+ignored. A due reminder waits for a safe normal-mode pause. Its transparent cloud scene
+lasts about 2.4s, followed by at most 6s of static text. Any input dismisses it and still executes.
+
+Use `:SparksWukong [on|off|toggle]` and `:SparksRest [now|snooze|dismiss|mute|resume]`.
+The latter supports a preview, a five-minute snooze, dismissal, and session muting.
+`status().wukong` reports motion, height, reminder progress, and the timing mode.
+The retained [first-version design](docs/wukong-normal-mode-design.md) is in Chinese.
+
 ## Showcases
 
 `:SparksShowcase stars`, `sand`, or `assemble` animates a disposable copy of visible
@@ -296,7 +342,7 @@ The shared timer stops whenever no animations remain.
 ## Integrations
 
 Automatic save, diagnostics-clear, and test-success particles play only in
-insert/replace mode. Normal mode stays free of automatic animations.
+insert/replace mode. These integrations stay silent in normal mode; Wukong handles navigation.
 
 Save and diagnostics integrations work through Neovim autocmds. Test runners vary,
 so test success uses `User` events. To celebrate any runner, emit the configured
@@ -326,6 +372,7 @@ Animations share one clock that stops when there are no jobs. Display FPS does n
 change physical speed; legacy effect `life` and `update` retain a 30 Hz reference.
 Particle count is bounded by `max_particles`, overloaded frames reduce new emissions,
 and at most one frame callback is queued. Cursor colors and text geometry are cached.
+Wukong has no idle frame loop; break reminders use one separate once-per-second check.
 Run both event-admission and frame-pipeline benchmarks with:
 
 ```sh

@@ -325,6 +325,7 @@ function M.status()
 		combo = state.combo_count,
 		heat = cooled_heat(uv.now()),
 		particles = #particles.particles,
+		wukong = package.loaded["sparks.wukong"] and require("sparks.wukong").status() or nil,
 	})
 end
 
@@ -354,6 +355,9 @@ function M.disable()
 		require("sparks.showcase").close()
 	end
 	config.options.enabled = false
+	if package.loaded["sparks.wukong"] then
+		require("sparks.wukong").close()
+	end
 	state.diagnostic_errors = {}
 	clock.clear()
 	reset_runtime()
@@ -601,6 +605,7 @@ function M.setup(options)
 	api.nvim_create_autocmd("ColorScheme", { group = group, callback = create_highlights })
 	setup_input_events(group)
 	setup_integrations(group)
+	require("sparks.wukong").setup()
 	api.nvim_create_user_command("SparksToggle", function()
 		vim.notify("Sparks: " .. (M.toggle() and "enabled" or "disabled"))
 	end, { force = true })
@@ -608,6 +613,33 @@ function M.setup(options)
 	api.nvim_create_user_command("SparksPreview", function()
 		require("sparks.gallery").open()
 	end, { force = true })
+	api.nvim_create_user_command("SparksWukong", function(args)
+		local wukong = require("sparks.wukong")
+		if args.args == "on" or args.args == "off" then
+			wukong.toggle(args.args == "on")
+		elseif args.args == "" or args.args == "toggle" then
+			wukong.toggle()
+		else
+			vim.notify("sparks.nvim: SparksWukong expects on, off or toggle", vim.log.levels.INFO)
+		end
+	end, {
+		nargs = "?",
+		force = true,
+		complete = function()
+			return { "on", "off", "toggle" }
+		end,
+	})
+	api.nvim_create_user_command("SparksRest", function(args)
+		if not require("sparks.wukong").rest(args.args ~= "" and args.args or "now") then
+			vim.notify("sparks.nvim: rest reminder inactive or unknown action", vim.log.levels.INFO)
+		end
+	end, {
+		nargs = "?",
+		force = true,
+		complete = function()
+			return { "now", "snooze", "dismiss", "mute", "resume" }
+		end,
+	})
 	api.nvim_create_user_command("SparksScene", function(args)
 		local ok, reason = M.play(args.args)
 		if not ok then
@@ -638,6 +670,10 @@ function M.play(name)
 		return false, "disabled_or_excluded"
 	end
 	return require("sparks.scenes").play(name)
+end
+
+function M.wukong_action(kind)
+	return require("sparks.wukong").action(kind)
 end
 
 return M

@@ -14,6 +14,13 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Added
 
+- Normal-mode ASCII Wukong: small half-body climbing for h/j/k/l and words,
+  cloud somersaults for gg/G, and fiery eyes for confirmed searches.
+- Independent Wukong/skill switches, reduced motion, per-window heights and
+  text/popup avoidance without replacing user mappings.
+- A default 30-minute focus-aware break reminder with transparent UI-wide
+  clouds, deferred delivery, input-through dismissal, snooze and session mute.
+- Retained and simplified first-version design and native-input regression tests.
 - Launch/burst fireworks, ripples, orbital stars, petals, Unicode text assembly, and deletion debris.
 - Interactive `:SparksPreview` with preset/placement/speed tuning and copyable configuration.
 - Manual named scenes, project overrides, combo status, and read-only `stars`, `sand`, and `assemble` showcases.

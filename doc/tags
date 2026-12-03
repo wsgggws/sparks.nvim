@@ -1,8 +1,10 @@
 :SparksPreview	sparks.txt	/*:SparksPreview*
+:SparksRest	sparks.txt	/*:SparksRest*
 :SparksScene	sparks.txt	/*:SparksScene*
 :SparksShowcase	sparks.txt	/*:SparksShowcase*
 :SparksTest	sparks.txt	/*:SparksTest*
 :SparksToggle	sparks.txt	/*:SparksToggle*
+:SparksWukong	sparks.txt	/*:SparksWukong*
 sparks	sparks.txt	/*sparks*
 sparks-commands	sparks.txt	/*sparks-commands*
 sparks-config	sparks.txt	/*sparks-config*
@@ -14,6 +16,7 @@ sparks-integrations	sparks.txt	/*sparks-integrations*
 sparks-interface	sparks.txt	/*sparks-interface*
 sparks-presets	sparks.txt	/*sparks-presets*
 sparks-setup	sparks.txt	/*sparks-setup*
+sparks-wukong	sparks.txt	/*sparks-wukong*
 sparks.disable()	sparks.txt	/*sparks.disable()*
 sparks.emit()	sparks.txt	/*sparks.emit()*
 sparks.enable()	sparks.txt	/*sparks.enable()*
@@ -25,3 +28,4 @@ sparks.stop()	sparks.txt	/*sparks.stop()*
 sparks.toggle()	sparks.txt	/*sparks.toggle()*
 sparks.txt	sparks.txt	/*sparks.txt*
 sparks.version	sparks.txt	/*sparks.version*
+sparks.wukong_action()	sparks.txt	/*sparks.wukong_action()*

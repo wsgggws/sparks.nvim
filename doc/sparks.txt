@@ -13,6 +13,7 @@ CONTENTS                                                     *sparks-contents*
 8. Commands ................................................ |sparks-commands|
 9. Animation enhancements and scenes ......................... |sparks-experience|
 10. Health and performance ............................... |sparks-health|
+11. Normal-mode Wukong ................................... |sparks-wukong|
 
 =============================================================================
 INTRODUCTION                                                       *sparks*
@@ -25,6 +26,7 @@ Treesitter parsers and sound players are optional. Without a parser, Sparks
 uses fallback highlight groups. Sound is disabled by default.
 Automatic particles play only in insert/replace mode and stop on leaving it.
 Manual previews, scenes, showcases, and emit() remain available in normal mode.
+Wukong responds to basic normal-mode navigation and searches; see |sparks-wukong|.
 Text/selection avoidance and nearby whitespace emission default to on.
 
 =============================================================================
@@ -332,6 +334,13 @@ COMMANDS                                                  *sparks-commands*
     stars. Source text, registers, and undo history are preserved. Automatically
     closes after four seconds; q/Esc/Enter also exit.
 
+:SparksWukong [on|off|toggle]                              *:SparksWukong*
+    Toggle the normal-mode actor and its reminder independently of particles.
+
+:SparksRest [now|snooze|dismiss|mute|resume]                   *:SparksRest*
+    Preview a break reminder, postpone by wukong.rest.snooze minutes, dismiss
+    this reminder, mute for this Neovim session, or resume. No keys are mapped.
+
 :checkhealth sparks
     Check the Neovim version, configuration, sound player, Treesitter capture
     support, and render budget.
@@ -391,7 +400,10 @@ play(name)                                                   *sparks.play()*
 
 status()                                                   *sparks.status()*
     Returns a snapshot: enabled, combo, heat (0..1), particles, frame_ms
-    (smoothed CPU cost), quality (0..1), frames, coalesced, and jobs. Suitable
+    (smoothed CPU cost), quality (0..1), frames, coalesced, jobs, and wukong.
+    wukong reports enabled, action, position/target (0..1), surfaces and rest
+    (seconds, next_seconds, pending, playing, muted, focused, timing, polling).
+    timing is "session" until a focus event is received, then "focused". Suitable
     for a statusline; never returns mutable internal animation state.
 
 stop()                                                       *sparks.stop()*
@@ -406,6 +418,8 @@ Run: >vim
     :checkhealth sparks
 <
 One timer drives all animations and stops when there are no active jobs.
+Wukong is static when idle; reminders use a separate once-per-second timer,
+which is released on disable along with key listeners and floating windows.
 At most one scheduled frame callback is pending. Particle physics are based
 on elapsed time, with a 30 Hz reference for legacy custom update functions
 and life values. Higher display FPS interpolates ordinary particle positions.
@@ -423,5 +437,63 @@ admission regression assertion. A second scope measures frame update, grid,
 avoidance, and Neovim buffer/extmark submission (p50/p95/max). Set
 SPARKS_FRAME_MAX_MS to cap frame p95. Neither scope measures actual terminal
 presentation latency. :checkhealth sparks includes recent frame telemetry.
+
+=============================================================================
+NORMAL-MODE WUKONG                                         *sparks-wukong*
+
+An invisible tree occupies the active editing window's right edge. The actor
+shows at most a 6x5 ASCII half-body; clouds and eyes use at most 10x6 cells.
+It avoids text and popup windows. Visual selections hide the actor by default.
+Only one actor appears; splits remember their own heights. Small windows hide
+or reduce it. Entering insert/replace mode retracts it in about 100ms; leaving
+those modes restores it in about 140ms. Typing particles are unchanged.
+
+First-version motions:
+    h/k and left/up arrows     climb up
+    j/l and right/down arrows  climb down
+    w/e/W/E; b/B               accelerate down; up
+    gg/G                      cloud to top/bottom (counts: line proportion)
+    confirmed / ?, n/N/*/#     fiery eyes after a successful move to a match
+
+Counts coalesce instead of queueing gestures. Search input, canceled/failed
+searches, macros, and programmatic cursor changes do not animate skills.
+Ctrl combinations, folds, marks, edit operators and jump plugins have no
+dedicated first-version gestures. No existing mappings are replaced.
+
+Configuration defaults: >lua
+    wukong = {
+      enabled = true,
+      intensity = "balanced", -- subtle / balanced / streamer
+      reduced_motion = false,
+      skills = { climb = true, word = true, cloud = true, eyes = true },
+      rest = {
+        enabled = true, interval = 30, duration = 2400, snooze = 5,
+        language = "zh", ascii_text = false,
+      },
+    }
+<
+interval and snooze are minutes (0.01..1440); duration is milliseconds
+(300..10000). language is zh or en; ascii_text uses English ASCII text.
+Disabling wukong disables both actor and reminder; rest.enabled disables
+reminders while keeping the actor. Reduced motion uses still poses and text.
+
+Focus time includes reading and editing, pauses on FocusLost, and skips long
+suspend gaps. Terminals without focus events use session time. Progress is
+shared by splits and buffers, not persisted across processes. Re-running
+setup or turning Wukong off/on resets reminder progress; session muting is
+preserved until :SparksRest resume or restarting Neovim.
+
+After 30 minutes the reminder waits for a quiet normal-mode pause, with no
+pending command, popup, selection or macro. It does not interrupt input or
+searches and never replays a backlog. A sparse transparent scene covers the
+Neovim UI (not the desktop) for 2.4s; static text may remain for up to 6s.
+Any input dismisses it and still executes. If text cannot fit without covering
+code, a notification is used. Sound and screen shake are not added.
+
+wukong_action(kind)                                *sparks.wukong_action()*
+    Explicitly play "climb", "word", "cloud", or "search" while normal mode is
+    active. Returns true, or false and inactive/skill_disabled/unknown_action.
+    Optional table: {kind=..., direction=-1|0|1, count=1, target=0..1}.
+    Invalid numeric values return invalid_action. Normal input needs no API call.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

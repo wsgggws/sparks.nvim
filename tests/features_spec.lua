@@ -7,6 +7,7 @@ local failures, total = 0, 0
 -- Geometry-specific regressions opt out of avoidance where needed.
 local function setup(options)
 	return sparks.setup(vim.tbl_deep_extend("force", {
+		wukong = { enabled = false },
 		render = { avoid_text = false, prefer_whitespace = false },
 	}, options or {}))
 end

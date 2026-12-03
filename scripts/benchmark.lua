@@ -9,6 +9,7 @@ vim.api.nvim_buf_set_lines(0, 0, -1, false, {
 vim.api.nvim_win_set_cursor(0, { 2, 9 })
 
 sparks.setup({
+	wukong = { enabled = false },
 	preset = "power",
 	enable_combo = false,
 	enable_sound = false,
@@ -58,6 +59,7 @@ local particles = require("sparks.particles")
 local window = require("sparks.window")
 local config = require("sparks.config")
 sparks.setup({
+	wukong = { enabled = false },
 	preset = "power",
 	enable_combo = false,
 	enable_sound = false,

@@ -2,6 +2,7 @@ local failures = 0
 -- Geometry-specific regressions opt out of text avoidance where needed.
 local function setup(options)
 	return require("sparks").setup(vim.tbl_deep_extend("force", {
+		wukong = { enabled = false },
 		render = { avoid_text = false, prefer_whitespace = false },
 	}, options or {}))
 end
@@ -91,6 +92,24 @@ test("default setup keeps avoidance and particles without removed feature module
 		eq(true, sparks.emit({ effect = effect, text = "玥", throttle = false }))
 	end
 	sparks.disable()
+end)
+
+test("Wukong has an independent switch, 30-minute reminders and a non-mapping public action", function()
+	local sparks = require("sparks")
+	local mappings = vim.api.nvim_get_keymap("n")
+	sparks.setup()
+	local options = require("sparks.config").options.wukong
+	eq(true, options.enabled)
+	eq(true, options.rest.enabled)
+	eq(30, options.rest.interval)
+	eq(mappings, vim.api.nvim_get_keymap("n"))
+	eq(true, sparks.wukong_action("search"))
+	eq("search", sparks.status().wukong.action)
+	vim.cmd("SparksWukong off")
+	eq(false, sparks.wukong_action("cloud"))
+	eq(false, require("sparks.config").options.wukong.enabled)
+	sparks.disable()
+	eq(0, sparks.status().jobs)
 end)
 
 test("emit rejects events while Sparks is disabled", function()

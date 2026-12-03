@@ -69,6 +69,13 @@ M.defaults = {
 	combo = { smooth = true, cooldown = 1800 },
 	scenes = {},
 	projects = {},
+	wukong = {
+		enabled = true,
+		intensity = "balanced",
+		reduced_motion = false,
+		skills = { climb = true, word = true, cloud = true, eyes = true },
+		rest = { enabled = true, interval = 30, duration = 2400, snooze = 5, language = "zh", ascii_text = false },
+	},
 	render = {
 		mode = "fixed",
 		radius = 6,
@@ -190,6 +197,30 @@ local function assert_list(options, key)
 end
 
 local function validate(options)
+	local wukong = options.wukong
+	if type(wukong) ~= "table" or type(wukong.skills) ~= "table" or type(wukong.rest) ~= "table" then
+		error("sparks.nvim: wukong, wukong.skills and wukong.rest must be tables", 3)
+	end
+	for _, spec in ipairs({
+		{ wukong, { "enabled", "reduced_motion" } },
+		{ wukong.skills, { "climb", "word", "cloud", "eyes" } },
+		{ wukong.rest, { "enabled", "ascii_text" } },
+	}) do
+		for _, key in ipairs(spec[2]) do
+			if type(spec[1][key]) ~= "boolean" then
+				error("sparks.nvim: wukong " .. key .. " must be a boolean", 3)
+			end
+		end
+	end
+	assert_number(wukong.rest, "interval", 0.01, 1440)
+	assert_number(wukong.rest, "duration", 300, 10000)
+	assert_number(wukong.rest, "snooze", 0.01, 1440)
+	if not vim.tbl_contains({ "subtle", "balanced", "streamer" }, wukong.intensity) then
+		error("sparks.nvim: wukong.intensity must be subtle, balanced or streamer", 3)
+	end
+	if not vim.tbl_contains({ "zh", "en" }, wukong.rest.language) then
+		error("sparks.nvim: wukong.rest.language must be zh or en", 3)
+	end
 	for _, key in ipairs({ "performance", "combo", "scenes", "projects" }) do
 		if type(options[key]) ~= "table" then
 			error("sparks.nvim: " .. key .. " must be a table", 3)

@@ -15,15 +15,17 @@
 Use `SPARKS_BENCH_MAX_MS` to cap the admission total and `SPARKS_FRAME_MAX_MS` to cap frame
 p95 in milliseconds. Budgets should be calibrated on the same runner. The shared clock
 also exposes recent smoothed cost and adaptive quality through `require("sparks").status()`.
+These particle scopes disable Wukong to keep their measurements comparable. Wukong
+has no idle frame loop; enabled break reminders use a separate one-second check.
 
 Example local run on 2026-12-03, Neovim 0.12.6, macOS arm64:
 
 | Scope | Result |
 | --- | ---: |
-| 1,000 admissions | 17.35 ms |
-| Frame p50 | 0.075 ms |
-| Frame p95 | 0.275 ms |
-| Frame max | 0.545 ms |
+| 1,000 admissions | 30.51 ms |
+| Frame p50 | 0.144 ms |
+| Frame p95 | 0.347 ms |
+| Frame max | 0.664 ms |
 
 This is a smoke measurement, not a cross-machine performance guarantee. A headless
 Neovim frame measures API submission; terminal redraw performance needs an attached UI.

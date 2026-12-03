@@ -1,0 +1,332 @@
+local api = vim.api
+local sparks = require("sparks")
+local clock = require("sparks.clock")
+local total, failures = 0, 0
+
+local function eq(a, b)
+	assert(vim.deep_equal(a, b), "expected " .. vim.inspect(a) .. ", got " .. vim.inspect(b))
+end
+
+local function keys(text)
+	api.nvim_feedkeys(api.nvim_replace_termcodes(text, true, false, true), "xt", false)
+	require("sparks.wukong_actions").flush()
+end
+
+local function state()
+	return sparks.status().wukong
+end
+
+local function test(name, fn)
+	total = total + 1
+	local ok, err = xpcall(function()
+		sparks.setup({
+			show_on_insert = false,
+			show_on_delete = false,
+			enable_sound = false,
+			wukong = { rest = { enabled = false } },
+		})
+		local lines = {}
+		for row = 1, 100 do
+			lines[row] = "alpha beta needle delta " .. row
+		end
+		api.nvim_buf_set_lines(0, 0, -1, false, lines)
+		api.nvim_win_set_cursor(0, { 50, 10 })
+		assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+		vim.wait(150)
+		fn()
+	end, debug.traceback)
+	sparks.disable()
+	vim.g.sparks_enabled, vim.b.sparks_enabled = nil, nil
+	if ok then
+		io.stdout:write("ok " .. total .. " - " .. name .. "\n")
+	else
+		failures = failures + 1
+		io.stderr:write("not ok " .. total .. " - " .. name .. "\n" .. err .. "\n")
+	end
+end
+
+test("native h/k move up and j/l move down without remapping or editing the file", function()
+	local before = api.nvim_buf_get_lines(0, 0, -1, false)
+	local mappings, undo = api.nvim_get_keymap("n"), vim.fn.undotree().seq_cur
+	for _, key in ipairs({ "h", "k", "j", "l" }) do
+		local start = state().target
+		keys(key)
+		if key == "h" or key == "k" then
+			assert(state().target < start, key)
+		else
+			assert(state().target > start, key)
+		end
+	end
+	eq(before, api.nvim_buf_get_lines(0, 0, -1, false))
+	eq(undo, vim.fn.undotree().seq_cur)
+	eq(mappings, api.nvim_get_keymap("n"))
+end)
+
+test("word motions accelerate, counts coalesce, and direct line targets land proportionally", function()
+	keys("w")
+	assert(state().target >= 0.56)
+	keys("b")
+	assert(state().target <= 0.51)
+	keys("5j")
+	assert(state().target > 0.55 and state().target < 0.7)
+	keys("gg")
+	eq(0, state().target)
+	keys("G")
+	eq(1, state().target)
+	keys("42gg")
+	assert(math.abs(state().target - 41 / 99) < 0.001)
+	keys("75G")
+	assert(math.abs(state().target - 74 / 99) < 0.001)
+	vim.wait(400)
+	eq("idle", state().action)
+	eq(0, clock.stats().jobs)
+end)
+
+test("boundary motions and unsupported combinations do not trigger a skill", function()
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	keys("h")
+	eq("idle", state().action)
+	keys("fk")
+	eq("idle", state().action)
+	keys("<C-f>")
+	eq("idle", state().action)
+	keys("zz")
+	eq("idle", state().action)
+	keys("yj")
+	eq("idle", state().action)
+	keys("gk")
+	eq("idle", state().action)
+end)
+
+test("mapped motions retain native behavior while macros and normal commands stay quiet", function()
+	local start = api.nvim_win_get_cursor(0)
+	vim.keymap.set("n", "<F12>", "2j")
+	keys("<F12>")
+	vim.keymap.del("n", "<F12>")
+	eq(start[1] + 2, api.nvim_win_get_cursor(0)[1])
+	assert(state().target > 0.5)
+	vim.wait(150)
+	local target = state().target
+	vim.cmd("normal! 2k")
+	require("sparks.wukong_actions").flush()
+	eq(target, state().target)
+	eq("idle", state().action)
+	local register = vim.fn.getreg("q")
+	vim.fn.setreg("q", "jj")
+	keys("@q<Esc>") -- Neovim releases reg_executing() on the next typed key.
+	vim.fn.setreg("q", register)
+	eq(target, state().target)
+	eq("idle", state().action)
+end)
+
+test("confirmed search lights the eyes while incremental and canceled searches stay quiet", function()
+	api.nvim_win_set_cursor(0, { 50, 0 })
+	keys("/needle<CR>")
+	eq("search", state().action)
+	vim.wait(250)
+	keys("n")
+	eq("search", state().action)
+	vim.wait(250)
+	local before = state().target
+	keys("/alpha<Esc>")
+	eq("idle", state().action)
+	eq(before, state().target)
+end)
+
+test("insert and replace hide the actor, escape restores it, and idle stops frame jobs", function()
+	vim.cmd("redraw")
+	assert(vim.wait(250, function()
+		return state().surfaces.actor ~= nil
+	end))
+	local checked, failure
+	_G.sparks_wukong_insert = function()
+		local ok, err = pcall(function()
+			vim.wait(180)
+			eq(nil, state().surfaces.actor)
+			eq(0, clock.stats().jobs)
+			checked = true
+		end)
+		if not ok then
+			failure = err
+		end
+	end
+	keys("i<Cmd>lua sparks_wukong_insert()<CR><Esc>")
+	_G.sparks_wukong_insert = nil
+	assert(checked and not failure, failure)
+	assert(vim.wait(250, function()
+		return state().surfaces.actor ~= nil and clock.stats().jobs == 0
+	end))
+	local position = state().position
+	vim.wait(200)
+	eq(position, state().position)
+end)
+
+test("each split keeps its height and only the active window owns an actor", function()
+	local origin = api.nvim_get_current_win()
+	assert(sparks.wukong_action({ kind = "climb", target = 0.2 }))
+	vim.wait(150)
+	vim.cmd("vsplit")
+	local other = api.nvim_get_current_win()
+	assert(sparks.wukong_action({ kind = "climb", target = 0.8 }))
+	vim.wait(150)
+	api.nvim_set_current_win(origin)
+	vim.wait(30)
+	assert(math.abs(state().position - 0.2) < 0.01)
+	local count = 0
+	for _, win in ipairs(api.nvim_list_wins()) do
+		if vim.b[api.nvim_win_get_buf(win)].sparks_wukong then
+			count = count + 1
+		end
+	end
+	eq(1, count)
+	api.nvim_win_close(other, true)
+end)
+
+test("reminders defer during input and any key dismisses without consuming its movement", function()
+	sparks.setup({ wukong = { rest = { enabled = true } }, show_on_insert = false })
+	vim.wait(330)
+	vim.cmd("SparksRest now")
+	assert(vim.wait(150, function()
+		return state().rest.playing
+	end))
+	local cursor = api.nvim_win_get_cursor(0)
+	keys("j")
+	eq(cursor[1] + 1, api.nvim_win_get_cursor(0)[1])
+	eq(false, state().rest.playing)
+	local checked
+	_G.sparks_wukong_rest = function()
+		vim.cmd("SparksRest now")
+		vim.wait(350)
+		eq(true, state().rest.pending)
+		eq(false, state().rest.playing)
+		checked = true
+	end
+	keys("i<Cmd>lua sparks_wukong_rest()<CR><Esc>")
+	_G.sparks_wukong_rest = nil
+	assert(checked)
+	assert(vim.wait(1400, function()
+		return state().rest.playing
+	end))
+	vim.cmd("SparksRest snooze")
+	eq(false, state().rest.pending)
+	eq(false, state().rest.playing)
+	eq(300, state().rest.next_seconds)
+	vim.cmd("SparksRest mute")
+	eq(true, state().rest.muted)
+	vim.cmd("SparksRest resume")
+	eq(false, state().rest.muted)
+end)
+
+test("focus accounting excludes lost focus and suspend gaps and cleanup releases timers", function()
+	sparks.setup()
+	local rest = require("sparks.wukong_rest")
+	local base = (vim.uv or vim.loop).hrtime() / 1e9
+	rest.check(base + 2)
+	assert(state().rest.seconds >= 1.9)
+	local accumulated = state().rest.seconds
+	rest.check(base + 120)
+	eq(accumulated, state().rest.seconds)
+	api.nvim_exec_autocmds("FocusLost", {})
+	rest.check(base + 121)
+	eq(accumulated, state().rest.seconds)
+	eq("focused", state().rest.timing)
+	api.nvim_exec_autocmds("FocusGained", {})
+	eq(true, state().rest.focused)
+	vim.cmd("SparksWukong off")
+	eq(false, state().rest.polling)
+	vim.wait(30)
+	eq({}, state().surfaces)
+	eq(0, clock.stats().jobs)
+	vim.cmd("SparksWukong on")
+	eq(true, state().enabled)
+	sparks.disable()
+	eq(false, state().rest.polling)
+end)
+
+test("a reduced-motion reminder renders transparently and lingers without a frame loop", function()
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	sparks.setup({ wukong = { reduced_motion = true, rest = { duration = 300, language = "en", ascii_text = true } } })
+	local win, cursor = api.nvim_get_current_win(), api.nvim_win_get_cursor(0)
+	local text, undo = api.nvim_buf_get_lines(0, 0, -1, false), vim.fn.undotree().seq_cur
+	vim.cmd("SparksRest now")
+	assert(vim.wait(150, function()
+		return state().surfaces.rest ~= nil
+	end))
+	local overlay = state().surfaces.rest.win
+	eq(false, api.nvim_win_get_config(overlay).focusable)
+	eq(100, vim.wo[overlay].winblend)
+	eq(win, api.nvim_get_current_win())
+	vim.wait(400)
+	eq(0, clock.stats().jobs)
+	eq(true, state().rest.playing)
+	eq(text, api.nvim_buf_get_lines(0, 0, -1, false))
+	eq(cursor, api.nvim_win_get_cursor(0))
+	eq(undo, vim.fn.undotree().seq_cur)
+	vim.cmd("SparksRest dismiss")
+	vim.wait(30)
+	eq(nil, state().surfaces.rest)
+	eq(false, state().rest.pending)
+end)
+
+test("text, selections, popup windows and narrow splits take priority over the actor", function()
+	local actor = require("sparks.wukong")
+	local width, height = api.nvim_win_get_width(0), api.nvim_win_get_height(0)
+	local full = {}
+	for row = 1, height do
+		full[row] = string.rep("X", width)
+	end
+	api.nvim_buf_set_lines(0, 0, -1, false, full)
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	vim.cmd("redraw")
+	actor.refresh()
+	eq(nil, state().surfaces.actor)
+	vim.wait(70) -- Closing an empty actor must not start a WinClosed redraw loop.
+	eq(nil, state().surfaces.actor)
+	eq(0, clock.stats().jobs)
+	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
+	vim.cmd("redraw")
+	actor.refresh()
+	local original = assert(state().surfaces.actor)
+	local placement = api.nvim_win_get_config(original.win)
+	local popup = api.nvim_open_win(api.nvim_create_buf(false, true), false, {
+		relative = "win",
+		win = api.nvim_get_current_win(),
+		row = placement.row,
+		col = placement.col,
+		width = placement.width,
+		height = placement.height,
+		style = "minimal",
+		focusable = false,
+	})
+	actor.refresh()
+	eq(nil, state().surfaces.actor)
+	api.nvim_win_close(popup, true)
+	actor.refresh()
+	assert(state().surfaces.actor)
+	keys("v")
+	actor.refresh()
+	eq(nil, state().surfaces.actor)
+	keys("<Esc>")
+	local origin = api.nvim_get_current_win()
+	vim.cmd("vsplit")
+	local split = api.nvim_get_current_win()
+	api.nvim_win_set_width(split, 8)
+	actor.refresh()
+	eq(nil, state().surfaces.actor)
+	api.nvim_win_close(split, true)
+	api.nvim_set_current_win(origin)
+end)
+
+test("skill switches and invalid configuration preserve the existing configuration", function()
+	sparks.setup({ wukong = { skills = { eyes = false } } })
+	eq(false, sparks.wukong_action("search"))
+	eq(false, sparks.wukong_action({ kind = "cloud", target = 0 / 0 }))
+	local previous = require("sparks.config").options
+	eq(false, pcall(sparks.setup, { wukong = { rest = { interval = -1 } } }))
+	eq(previous, require("sparks.config").options)
+end)
+
+if failures > 0 then
+	error(string.format("%d of %d Wukong tests failed", failures, total))
+end
+io.stdout:write("1.." .. total .. "\n")

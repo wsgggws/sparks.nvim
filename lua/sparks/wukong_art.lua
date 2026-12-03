@@ -2,9 +2,36 @@
 -- All poses share a body anchor; only effects extend into the space on its left.
 local M = { body_width = 7, height = 6 }
 local idle = { [[  .===.]], [[ / o @)]], [[( _   /]], [[   `-\|]], [[    /|o]], [[     /|]] }
+local widths = { search = 11, cloud = 10, staff = 10, vault = 11, sweep = 11, reverse = 11, stow = 11, sheathe = 11 }
+local sequences = { cloud = 4, vault = 4, sweep = 4, reverse = 4, stow = 8, sheathe = 3 }
+-- Lower-body poses are right-aligned with the face. Rods extend to the left.
+local staff_poses = {
+	vault = {
+		{ [[      `-\o|]], [[    ====/|o]], [[       _/|]] },
+		{ [[     ___/o|]], [[    /   /| ]], [[   /   (_o)]] },
+		{ [[      `-\o|]], [[    __(/_o)]], [[   /    \| ]] },
+		{ [[      `-\o|]], [[   ====(_o)]], [[       _/|]] },
+	},
+	sweep = {
+		{ [[       /o|]], [[      /|o]], [[     /  /|]] },
+		{ [[      `-\|]], [[===----/|o]], [[        /|]] },
+		{ [[ .----\o|]], [[======-/|o]], [[        /|]] },
+		{ [[      `-\|]], [[   `---/|o]], [[        /|]] },
+	},
+	reverse = {
+		{ [[      `-\|]], [[   .---/|o]], [[        /|]] },
+		{ [[      \ o|]], [[       \|o]], [[        \|]] },
+		{ [[      `-\|]], [[<======/|o]], [[        /|]] },
+		{ [[       /o|]], [[      /|o]], [[     /  /|]] },
+	},
+}
 
 function M.width(kind)
-	return kind == "search" and 11 or ((kind == "cloud" or kind == "staff") and 10 or M.body_width)
+	return widths[kind] or M.body_width
+end
+
+function M.phases(kind)
+	return sequences[kind]
 end
 
 function M.color(kind, row)
@@ -14,7 +41,7 @@ function M.color(kind, row)
 	if kind == "cloud" and row == 6 then
 		return "SparksWukongCloud"
 	end
-	if kind == "staff" and (row == 4 or row == 5) then
+	if (kind == "staff" or staff_poses[kind] or kind == "stow" or kind == "sheathe") and (row == 4 or row == 5) then
 		return "SparksWukongGold"
 	end
 	return (row == 1 or row == 5) and "SparksWukongGold" or "SparksWukongFace"
@@ -22,7 +49,7 @@ end
 
 function M.frame(kind, phase, reduced, direction)
 	local lines = vim.deepcopy(idle)
-	phase = reduced and 0 or phase % 4
+	phase = reduced and 0 or phase % (M.phases(kind) or 4)
 	if kind == "lookout" then
 		-- A single hand shades the brow; eye, muzzle and gaze all face left.
 		lines[2], lines[3], lines[4] = [[o___/\)]], [[( o  @)]], [[ `-\_/|]]
@@ -44,7 +71,27 @@ function M.frame(kind, phase, reduced, direction)
 	for row, line in ipairs(lines) do
 		lines[row] = padding .. line
 	end
-	if kind == "search" then
+	local function align(text)
+		return string.rep(" ", width - #text) .. text
+	end
+	if staff_poses[kind] then
+		for index, line in ipairs(staff_poses[kind][phase + 1]) do
+			lines[index + 3] = align(line)
+		end
+	elseif kind == "stow" or kind == "sheathe" then
+		local step = kind == "sheathe" and ({ 1, 3, 4 })[phase + 1] or phase
+		if step < 4 then
+			lines[5] = align(({ "====----/|o", "  ===---/|o", "     ==-/|o", "      -/|o" })[step + 1])
+		elseif step == 4 then
+			lines[2] = padding .. [[ / o-@o]]
+		elseif step == 5 then
+			lines[2] = padding .. [[ / o @o]]
+		elseif step == 6 then
+			lines[5] = align([[      o><o|]])
+		else
+			lines[5] = align([[     o/ \o|]])
+		end
+	elseif kind == "search" then
 		lines[2] = lines[2]:gsub("o", "O")
 		if not reduced then
 			local pupil = assert(lines[2]:find("O", 1, true))

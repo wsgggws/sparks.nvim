@@ -8,6 +8,7 @@ local art = require("sparks.wukong_art")
 local view = require("sparks.wukong_view")
 local rest = require("sparks.wukong_rest")
 local locations = {}
+local saves = {}
 local group, running, scheduled, transition, tween, settle, last_win
 local generation, last_input = 0, -math.huge
 local last_skill = {}
@@ -52,7 +53,7 @@ local function location(win)
 end
 
 local function advance()
-	if settle and uv.now() - settle.started >= 100 then
+	if settle and uv.now() - settle.started >= settle.duration then
 		settle, current_action = nil, "idle"
 	end
 	if not tween then
@@ -68,9 +69,13 @@ local function advance()
 		if previous.kind == "cloud" and not config.options.wukong.reduced_motion then
 			settle = {
 				started = uv.now(),
+				duration = 100,
 				kind = previous.target == 0 and "top" or (previous.target == 1 and "bottom" or "land"),
 			}
 			current_action = "land"
+		elseif previous.kind == "vault" and not config.options.wukong.reduced_motion then
+			settle = { started = uv.now(), duration = 240, kind = "sheathe" }
+			current_action = "sheathe"
 		end
 	end
 end
@@ -121,8 +126,10 @@ function M.refresh()
 	end
 	local kind = looking and "lookout" or (tween and tween.kind or (settle and settle.kind or "idle"))
 	local phase = tween and math.floor(now / (kind == "word" and 50 or 70)) or 0
-	if tween and kind == "cloud" then
-		phase = math.min(3, math.floor((now - tween.started) / tween.duration * 4))
+	local sequence = tween or settle
+	local phases = art.phases(kind)
+	if sequence and phases then
+		phase = math.min(phases - 1, math.floor((now - sequence.started) / sequence.duration * phases))
 	end
 	local lines = art.frame(kind, phase, config.options.wukong.reduced_motion, tween and tween.direction or 0)
 	if visual or width < 20 then
@@ -194,7 +201,17 @@ local function animate()
 	end)
 end
 
-local known = { climb = true, word = true, staff = true, cloud = true, search = true }
+local known = {
+	climb = true,
+	word = true,
+	staff = true,
+	cloud = true,
+	search = true,
+	vault = true,
+	sweep = true,
+	reverse = true,
+	stow = true,
+}
 
 function M.action(event)
 	if type(event) == "string" then
@@ -218,25 +235,31 @@ function M.action(event)
 		return false, "inactive"
 	end
 	advance()
-	settle = nil
 	local win, now = api.nvim_get_current_win(), uv.now()
 	local from = location(win)
 	local kind, dir = event.kind, event.direction or 0
 	local skills = config.options.wukong.skills
-	local key = kind == "search" and "eyes" or (kind == "staff" and "word" or kind)
-	if not skills[key] then
+	local motion = event.motion == "word" and "word" or "climb"
+	if kind == "vault" and not skills.staff then
+		kind = motion
+	end
+	local key = (
+		{ search = "eyes", staff = "word", vault = motion, sweep = "staff", reverse = "staff", stow = "staff" }
+	)[kind] or kind
+	if not skills[key] or (kind == "staff" and not skills.staff) then
 		if dir ~= 0 and skills.climb then
 			kind = "climb"
 		else
 			return false, "skill_disabled"
 		end
 	end
-	local ratio = ({ climb = 0.03, word = 0.07, staff = 0.12, cloud = 0.35, search = 0.12 })[kind] or 0
+	settle = nil
+	local ratio = ({ climb = 0.03, word = 0.07, staff = 0.12, vault = 0.07, cloud = 0.35, search = 0.12 })[kind] or 0
 	local count = math.max(1, math.min(1000000, tonumber(event.count) or 1))
 	local intensity = ({ subtle = 0.7, balanced = 1, streamer = 1.25 })[config.options.wukong.intensity]
 	-- Quantize destinations to terminal rows so short windows never swallow a key.
 	local span = math.max(1, travel(win))
-	local minimum = (kind == "word" or kind == "staff") and 2 or 1
+	local minimum = (kind == "word" or kind == "staff" or kind == "vault") and 2 or 1
 	local steps = math.max(1, math.floor(math.max(minimum, ratio * span * intensity) * count ^ 0.45 + 0.5))
 	-- Reversals start from the visible position, instead of an old destination.
 	local base = tween and tween.win == win and tween.direction == dir and tween.target or from
@@ -254,7 +277,17 @@ function M.action(event)
 		last_skill[kind] = now
 	end
 	local duration = config.options.wukong.reduced_motion and 80
-		or ({ climb = 120, word = 160, staff = 180, cloud = 320, search = 220 })[kind]
+		or ({
+			climb = 120,
+			word = 160,
+			staff = 180,
+			cloud = 320,
+			search = 220,
+			vault = 360,
+			sweep = 280,
+			reverse = 280,
+			stow = 720,
+		})[kind]
 	tween =
 		{ win = win, from = from, target = target, kind = kind, direction = dir, started = now, duration = duration }
 	current_action, last_win = kind, win
@@ -284,6 +317,7 @@ function M.close()
 	generation = generation + 1
 	running, scheduled, tween, settle, transition, last_win = false, false, nil, nil, nil, nil
 	current_action = "idle"
+	saves = {}
 	actions.close()
 	rest.close()
 	clock.cancel("wukong.body")
@@ -308,6 +342,48 @@ function M.setup()
 	group = api.nvim_create_augroup("SparksWukong", { clear = true })
 	rest.setup(group, safe_rest, request)
 	actions.setup(group, M.action, M.input)
+	api.nvim_create_autocmd("BufWritePre", {
+		group = group,
+		callback = function(args)
+			saves[args.buf] = nil
+			local mode = api.nvim_get_mode().mode
+			if
+				not allowed()
+				or not config.options.wukong.skills.staff
+				or args.buf ~= api.nvim_get_current_buf()
+				or (mode ~= "n" and not (mode == "c" and vim.fn.getcmdtype() == ":"))
+				or vim.fn.reg_executing() ~= ""
+				or vim.fn.reg_recording() ~= ""
+			then
+				return
+			end
+			saves[args.buf] = { win = api.nvim_get_current_win(), counter = vim.fn.undotree().save_last }
+		end,
+	})
+	api.nvim_create_autocmd("BufWritePost", {
+		group = group,
+		callback = function(args)
+			local saved = saves[args.buf]
+			saves[args.buf] = nil
+			-- BufWritePost also runs after some failed writes. Neovim advances
+			-- the undo save counter only after saving the buffer's own file.
+			if not saved or args.buf ~= api.nvim_get_current_buf() or vim.fn.undotree().save_last <= saved.counter then
+				return
+			end
+			local owner, win, buf = generation, saved.win, args.buf
+			vim.schedule(function()
+				if owner == generation and win == api.nvim_get_current_win() and buf == api.nvim_get_current_buf() then
+					M.action("stow")
+				end
+			end)
+		end,
+	})
+	api.nvim_create_autocmd("BufWipeout", {
+		group = group,
+		callback = function(args)
+			saves[args.buf] = nil
+		end,
+	})
 	api.nvim_create_autocmd("ModeChanged", {
 		group = group,
 		callback = function()

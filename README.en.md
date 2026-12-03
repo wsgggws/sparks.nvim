@@ -304,6 +304,10 @@ The whole actor stays at least three rows from both editing-area edges; windows 
 | `gj/gk` | Down/up; compatible with LazyVim's default mappings |
 | `w/e/W/E`; `b/B/ge/gE` | Faster downward/upward climbing |
 | `0/^/$` | Staff-assisted climb: up at line start/first nonblank, down at line end |
+| Counted basic/word motions such as `5j`, `10k`, `2w` | Extend the staff, pole-vault, then shrink it into the ear |
+| `dd`, `2dd` | Sweep the staff left after a successful deletion |
+| `u` | Reverse the staff spin after a successful undo, without changing tree height |
+| Successful save of the current file | Shrink the staff into a needle, tuck it into the ear, then clap |
 | `gg/G` | Cloud to the top/bottom; explicit line counts land proportionally |
 | `/ ?` and query entry | Still left-facing lookout with one hand shading the eyes, including while deleting text |
 | Confirmed `/ ?`, `n/N/*/#` | Fiery eyes after a successful movement to a match |
@@ -312,9 +316,14 @@ Single steps travel at least one visible row. File cursor boundaries do not cons
 the independent tree height; gg/G always reach its endpoints. Eye rays extend left
 only, and effect expansion keeps the body's horizontal anchor fixed. Clouds finish
 with a short grab/crouch pose. Counts coalesce instead of queueing. Ctrl combinations,
-folds, marks, edit operators and jump plugins have no dedicated gestures. The actor avoids text,
+folds, marks, other edit operators and jump plugins have no dedicated gestures. The actor avoids text,
 selections and floating UI; each split remembers its height but only the active one renders.
-Staff gestures use `skills.word`, occupy at most 10×6 cells, and need no extra option.
+Staff gestures are enabled by default; `skills.staff = false` disables them and
+returns counted motions to ordinary climbing. `0/^/$` also use `skills.word`.
+Staff sequences occupy at most 11×6 cells and keep the same body anchor and margins.
+Saving plays a gesture only for a successful write of the active buffer's own file;
+insert-mode saves, background writes and failures neither play nor queue it.
+Counted `gg/G` retain their cloud gesture. Canceled or ineffective edits do not wave the staff.
 Synchronous motions inside user Lua/`<Cmd>` mappings are supported. Canceling or failing
 a search returns to the idle grip; query entry never moves or flashes the actor.
 
@@ -323,7 +332,7 @@ wukong = {
   enabled = true, -- false disables Wukong and reminders, not typing particles
   intensity = "balanced", -- subtle / balanced / streamer
   reduced_motion = false,
-  skills = { climb = true, word = true, cloud = true, eyes = true },
+  skills = { climb = true, word = true, cloud = true, eyes = true, staff = true },
   rest = {
     enabled = true, interval = 30, -- minutes
     duration = 2400, snooze = 5, -- milliseconds / minutes

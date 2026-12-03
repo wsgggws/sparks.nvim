@@ -1,18 +1,25 @@
--- Observe completed native motions. No mappings, returned keys or typed text log.
+-- Observe completed native actions. No mappings, returned keys or typed text log.
 local M = {}
 local api = vim.api
 local namespace = api.nvim_create_namespace("sparks.wukong.keys")
 local pending, prefix, digits, skip, search, search_origin, notify, on_input
 local mapped_input = false
+local deletion
 local generation, queued = 0, false
 
 local function capture()
 	local cursor = api.nvim_win_get_cursor(0)
-	return { win = api.nvim_get_current_win(), buf = api.nvim_get_current_buf(), row = cursor[1], col = cursor[2] }
+	return {
+		win = api.nvim_get_current_win(),
+		buf = api.nvim_get_current_buf(),
+		row = cursor[1],
+		col = cursor[2],
+		tick = api.nvim_buf_get_changedtick(0),
+	}
 end
 
 function M.busy()
-	return prefix ~= "" or digits ~= "" or skip or search ~= nil
+	return prefix ~= "" or digits ~= "" or skip or search ~= nil or deletion ~= nil
 end
 
 function M.searching()
@@ -27,6 +34,9 @@ function M.flush()
 	pending = nil
 	local before, after = event.before, capture()
 	if before.win ~= after.win or before.buf ~= after.buf then
+		return
+	end
+	if (event.kind == "sweep" or event.kind == "reverse") and before.tick == after.tick then
 		return
 	end
 	if event.kind == "search" and before.row == after.row and before.col == after.col then
@@ -53,7 +63,14 @@ local function defer()
 end
 
 local function command(kind, dir, target)
-	pending = { kind = kind, direction = dir, target = target, count = tonumber(digits) or 1, before = capture() }
+	pending = {
+		kind = (kind == "climb" or kind == "word") and digits ~= "" and "vault" or kind,
+		motion = kind,
+		direction = dir,
+		target = target,
+		count = tonumber(digits) or 1,
+		before = capture(),
+	}
 	digits, prefix = "", ""
 	defer()
 end
@@ -102,16 +119,32 @@ local function key(raw, typed)
 			end
 		end
 	end
-	if typed == "" and not mapped_input and prefix == "" and digits == "" and not skip then
+	if typed == "" and not mapped_input and not deletion and prefix == "" and digits == "" and not skip then
 		return
 	end
 	on_input()
 	local mode = api.nvim_get_mode().mode
-	if mode ~= "n" or vim.fn.reg_executing() ~= "" or vim.fn.reg_recording() ~= "" then
+	if vim.fn.reg_executing() ~= "" or vim.fn.reg_recording() ~= "" then
+		deletion = nil
 		pending, prefix, digits, skip = nil, "", "", false
 		return
 	end
 	local key = vim.fn.keytrans(raw)
+	if deletion and mode:sub(1, 2) == "no" then
+		if key == "d" and vim.v.operator == "d" then
+			pending = { kind = "sweep", direction = 0, count = 1, before = deletion }
+			defer()
+		elseif key:match("^%d$") then
+			return -- d2d is one completed linewise deletion, just like 2dd.
+		end
+		deletion = nil
+		return
+	end
+	deletion = nil
+	if mode ~= "n" then
+		pending, prefix, digits, skip = nil, "", "", false
+		return
+	end
 	if skip then
 		skip = false
 		digits = ""
@@ -135,6 +168,11 @@ local function key(raw, typed)
 		prefix = "g"
 	elseif key == "G" then
 		command("cloud", 1, digits == "" and 1 or "line")
+	elseif key == "d" then
+		deletion = capture()
+		digits = ""
+	elseif key == "u" then
+		command("reverse", 0)
 	elseif single[key] then
 		command(unpack(single[key]))
 	elseif key == "/" or key == "?" then
@@ -152,6 +190,7 @@ function M.close()
 	vim.on_key(nil, namespace)
 	pending, search, search_origin, queued, prefix, digits, skip = nil, nil, nil, false, "", "", false
 	mapped_input = false
+	deletion = nil
 end
 
 function M.setup(group, callback, input_callback)

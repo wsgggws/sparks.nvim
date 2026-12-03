@@ -14,6 +14,9 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Added
 
+- Counted-motion pole vaults with ear-stowing landings, successful dd sweeps
+  and u reverse spins, plus needle-stowing and clapping after saving the
+  active file. The default-on skills.staff switch controls staff gestures.
 - A still left-facing, hand-shaded lookout pose throughout / and ? query entry,
   controlled by skills.eyes, with fiery eyes reserved for confirmed matches.
 - Normal-mode ASCII Wukong: small half-body climbing for h/j/k/l and words,

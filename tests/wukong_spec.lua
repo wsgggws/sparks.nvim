@@ -212,7 +212,7 @@ test("mapped motions retain native behavior while macros and normal commands sta
 	vim.keymap.del("n", "<F12>")
 	eq(start[1] + 2, api.nvim_win_get_cursor(0)[1])
 	assert(state().target > 0.5)
-	vim.wait(150)
+	vim.wait(700) -- Counted mappings now include the pole vault and ear-stowing finish.
 	local target = state().target
 	vim.cmd("normal! 2k")
 	require("sparks.wukong_actions").flush()
@@ -499,8 +499,24 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 	local art = require("sparks.wukong_art")
 	local idle = art.frame("idle", 0)
 	local crown = assert(idle[1]:find(".", 1, true))
-	for _, kind in ipairs({ "idle", "lookout", "climb", "word", "staff", "search", "cloud", "top", "bottom", "land" }) do
-		for phase = 0, 3 do
+	for _, kind in ipairs({
+		"idle",
+		"lookout",
+		"climb",
+		"word",
+		"staff",
+		"search",
+		"cloud",
+		"top",
+		"bottom",
+		"land",
+		"vault",
+		"sweep",
+		"reverse",
+		"stow",
+		"sheathe",
+	}) do
+		for phase = 0, (art.phases(kind) or 4) - 1 do
 			local lines = art.frame(kind, phase, false)
 			assert(#lines <= 6 and art.width(kind) <= 11)
 			for _, line in ipairs(lines) do
@@ -514,7 +530,7 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 	local actor = require("sparks.wukong")
 	actor.refresh()
 	local base = assert(state().surfaces.actor).col + crown - 1
-	for _, kind in ipairs({ "search", "cloud", "staff" }) do
+	for _, kind in ipairs({ "search", "cloud", "staff", "vault", "sweep", "reverse", "stow" }) do
 		assert(sparks.wukong_action(kind))
 		actor.refresh()
 		local lines = art.frame(kind, 0)
@@ -522,7 +538,149 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 	end
 end)
 
-test("a real terminal repaints the lookout during search entry without a manual redraw", function()
+test("counted motions vault, retract the staff at landing, and preserve native directions", function()
+	for _, case in ipairs({ { "5j", 1 }, { "10k", -1 }, { "2w", 1 }, { "2b", -1 }, { "2gj", 1 }, { "2gk", -1 } }) do
+		assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+		vim.wait(150)
+		keys(case[1])
+		eq("vault", state().action)
+		assert(case[2] == 1 and state().target > 0.5 or case[2] == -1 and state().target < 0.5)
+	end
+	assert(
+		vim.wait(600, function()
+			return state().action == "sheathe"
+		end),
+		"vault did not shrink the staff at landing"
+	)
+	assert(vim.wait(500, function()
+		return state().action == "idle" and clock.stats().jobs == 0
+	end))
+	keys("20G")
+	eq("cloud", state().action)
+	keys("20gg")
+	eq("cloud", state().action)
+end)
+
+test("dd sweeps and successful u reverses without changing their native edit or undo behavior", function()
+	local before = api.nvim_buf_get_lines(0, 0, -1, false)
+	local mappings = api.nvim_get_keymap("n")
+	local position = state().position
+	keys("dd")
+	eq("sweep", state().action)
+	eq(#before - 1, api.nvim_buf_line_count(0))
+	eq(before[50] .. "\n", vim.fn.getreg('"'))
+	eq(position, state().target)
+	keys("u")
+	eq("reverse", state().action)
+	eq(before, api.nvim_buf_get_lines(0, 0, -1, false))
+	eq(position, state().target)
+	eq(mappings, api.nvim_get_keymap("n"))
+	vim.wait(500)
+	eq("idle", state().action)
+	eq(0, clock.stats().jobs)
+	keys("d<Esc>")
+	eq("idle", state().action)
+	keys("dw")
+	eq("idle", state().action)
+end)
+
+test("counted dd merges one sweep while failed edits, undo without history, and macros stay quiet", function()
+	keys("2dd")
+	eq("sweep", state().action)
+	eq(98, api.nvim_buf_line_count(0))
+	vim.wait(450)
+	vim.cmd("enew!") -- A fresh buffer has no undo history.
+	keys("u")
+	eq("idle", state().action)
+	vim.bo.modifiable = false
+	keys("dd")
+	vim.bo.modifiable = true
+	eq("idle", state().action)
+	local register = vim.fn.getreg("q")
+	vim.fn.setreg("q", "ddu")
+	keys("@q<Esc>")
+	vim.fn.setreg("q", register)
+	eq("idle", state().action)
+end)
+
+test("a successful active-buffer save shrinks the staff into the ear and claps, without an edit", function()
+	local path = vim.fn.tempname()
+	local text = api.nvim_buf_get_lines(0, 0, -1, false)
+	local cursor, position = api.nvim_win_get_cursor(0), state().position
+	local ok, err = pcall(function()
+		keys(":silent write! " .. vim.fn.fnameescape(path) .. "<CR>")
+		assert(
+			vim.wait(150, function()
+				return state().action == "stow"
+			end),
+			"successful save did not stow the staff"
+		)
+		eq(text, vim.fn.readfile(path))
+		eq(text, api.nvim_buf_get_lines(0, 0, -1, false))
+		eq(cursor, api.nvim_win_get_cursor(0))
+		eq(position, state().target)
+		assert(vim.wait(1000, function()
+			return state().action == "idle" and clock.stats().jobs == 0
+		end))
+	end)
+	vim.fn.delete(path)
+	assert(ok, err)
+end)
+
+test("failed, background-buffer and insert-mode saves do not start or queue a staff gesture", function()
+	local path = vim.fn.tempname()
+	local insert_path = vim.fn.tempname()
+	local other = api.nvim_create_buf(true, false)
+	local ok, err = pcall(function()
+		keys(":silent! write! " .. vim.fn.fnameescape(path .. "/missing/file") .. "<CR>")
+		vim.wait(80)
+		assert(state().action == "idle", "failed write started " .. state().action)
+		api.nvim_buf_set_name(other, path)
+		api.nvim_buf_set_lines(other, 0, -1, false, { "background" })
+		api.nvim_buf_call(other, function()
+			vim.cmd("silent write!")
+		end)
+		vim.wait(80)
+		assert(state().action == "idle", "background write started " .. state().action)
+		api.nvim_buf_set_name(0, insert_path)
+		local written, write_error
+		_G.sparks_staff_insert_save = function()
+			written, write_error = pcall(vim.cmd, "silent write!")
+		end
+		keys("i<Cmd>lua sparks_staff_insert_save()<CR><Esc>")
+		vim.wait(250)
+		assert(written and vim.fn.filereadable(insert_path) == 1, write_error)
+		assert(state().action == "idle", "insert-mode write started " .. state().action)
+		eq(0, clock.stats().jobs)
+	end)
+	_G.sparks_staff_insert_save = nil
+	api.nvim_buf_delete(other, { force = true })
+	vim.fn.delete(path)
+	vim.fn.delete(insert_path)
+	assert(ok, err)
+end)
+
+test("staff is enabled by default, can be disabled, and reduced motion settles without a frame loop", function()
+	eq(true, require("sparks.config").options.wukong.skills.staff)
+	sparks.setup({ wukong = { skills = { staff = false }, rest = { enabled = false } } })
+	keys("5j")
+	eq("climb", state().action)
+	vim.wait(150)
+	keys("dd")
+	eq("idle", state().action)
+	keys("u")
+	eq("idle", state().action)
+	sparks.setup({ wukong = { reduced_motion = true, rest = { enabled = false } } })
+	for _, kind in ipairs({ "vault", "sweep", "reverse", "stow" }) do
+		assert(sparks.wukong_action(kind))
+		assert(vim.wait(200, function()
+			return state().action == "idle" and clock.stats().jobs == 0
+		end))
+	end
+end)
+
+test("a real terminal displays search, vault, sweep, reverse and saving sequences", function()
+	local path = vim.fn.tempname()
 	local buf = api.nvim_create_buf(false, true)
 	local win = api.nvim_open_win(buf, true, {
 		relative = "editor",
@@ -540,6 +698,7 @@ test("a real terminal repaints the lookout during search entry without a manual 
 		"-i",
 		"NONE",
 		"+lua require('sparks').setup({show_on_insert=false,wukong={rest={enabled=false}}})",
+		"+lua vim.api.nvim_buf_set_lines(0,0,-1,false,vim.fn['repeat']({'alpha beta'},100))",
 	})
 	local function screen()
 		return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
@@ -573,10 +732,46 @@ test("a real terminal repaints the lookout during search entry without a manual 
 			end),
 			"canceled search kept the lookout"
 		)
+		api.nvim_chan_send(job, "5j")
+		assert(
+			vim.wait(500, function()
+				return screen():find("====/|o", 1, true)
+			end),
+			"terminal missed the vault pole"
+		)
+		vim.wait(650)
+		api.nvim_chan_send(job, "dd")
+		assert(
+			vim.wait(500, function()
+				return screen():find("===----/|o", 1, true)
+			end),
+			"terminal missed the sweep"
+		)
+		api.nvim_chan_send(job, "u")
+		assert(
+			vim.wait(500, function()
+				return screen():find(".---/|o", 1, true)
+			end),
+			"terminal missed the reverse spin"
+		)
+		api.nvim_chan_send(job, ":silent write! " .. vim.fn.fnameescape(path) .. "\r")
+		assert(
+			vim.wait(1000, function()
+				return screen():find("/ o-@o", 1, true)
+			end),
+			"terminal missed the needle entering the ear"
+		)
+		assert(
+			vim.wait(500, function()
+				return screen():find("o><o|", 1, true)
+			end),
+			"terminal missed the clap after saving"
+		)
 	end)
 	vim.fn.jobstop(job)
 	api.nvim_win_close(win, true)
 	api.nvim_buf_delete(buf, { force = true })
+	vim.fn.delete(path)
 	assert(ok, err)
 end)
 

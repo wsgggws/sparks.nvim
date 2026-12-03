@@ -73,7 +73,7 @@ M.defaults = {
 		enabled = true,
 		intensity = "balanced",
 		reduced_motion = false,
-		skills = { climb = true, word = true, cloud = true, eyes = true },
+		skills = { climb = true, word = true, cloud = true, eyes = true, staff = true },
 		rest = { enabled = true, interval = 30, duration = 2400, snooze = 5, language = "zh", ascii_text = false },
 	},
 	render = {
@@ -203,7 +203,7 @@ local function validate(options)
 	end
 	for _, spec in ipairs({
 		{ wukong, { "enabled", "reduced_motion" } },
-		{ wukong.skills, { "climb", "word", "cloud", "eyes" } },
+		{ wukong.skills, { "climb", "word", "cloud", "eyes", "staff" } },
 		{ wukong.rest, { "enabled", "ascii_text" } },
 	}) do
 		for _, key in ipairs(spec[2]) do

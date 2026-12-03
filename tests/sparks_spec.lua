@@ -612,6 +612,25 @@ test("user Lua mappings reach Wukong endpoints without animating later programma
 	assert(not failure, failure)
 end)
 
+test("counted native movement launches a staff vault through the public interface", function()
+	local api, sparks = vim.api, require("sparks")
+	setup({ wukong = { enabled = true, rest = { enabled = false } }, show_on_insert = false })
+	local lines = {}
+	for i = 1, 100 do
+		lines[i] = "line " .. i
+	end
+	api.nvim_buf_set_lines(0, 0, -1, false, lines)
+	api.nvim_win_set_cursor(0, { 50, 0 })
+	assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+	vim.wait(150)
+	api.nvim_feedkeys("5j", "xt", false)
+	require("sparks.wukong_actions").flush()
+	local state = sparks.status().wukong
+	local ok = state.action == "vault" and state.target > 0.5 and api.nvim_win_get_cursor(0)[1] == 55
+	sparks.disable()
+	assert(ok, "5j did not produce a staff vault with its native movement intact")
+end)
+
 if failures > 0 then
 	error(string.format("%d of %d tests failed", failures, tests))
 end

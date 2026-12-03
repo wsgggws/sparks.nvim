@@ -23,7 +23,10 @@ end
 function M.frame(kind, phase, reduced, direction)
 	local lines = vim.deepcopy(idle)
 	phase = reduced and 0 or phase % 4
-	if kind == "climb" or kind == "word" then
+	if kind == "lookout" then
+		-- A single hand shades the brow; eye, muzzle and gaze all face left.
+		lines[2], lines[3], lines[4] = [[o___/\)]], [[( o  @)]], [[ `-\_/|]]
+	elseif kind == "climb" or kind == "word" then
 		local step = direction == 1 and (3 - phase) or phase
 		lines[4] = ({ [[   `-\|]], [[   `-\o]], [[   `-\o]], [[   `-\|]] })[step + 1]
 		lines[5] = ({ [[    /|o]], [[    /| ]], [[   _/| ]], [[   _/|o]] })[step + 1]

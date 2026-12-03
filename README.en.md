@@ -293,6 +293,7 @@ count, frame cost, quality, and active jobs for statuslines. Global/buffer switc
 The active window's right edge is an invisible tree. Only a small ASCII half-body is
 visible, facing left (up to 7 columns × 6 rows at rest). It stays still when idle and retreats in
 about 100ms on entering insert/replace mode. Existing typing effects and triggers remain intact.
+The whole actor stays at least three rows from both editing-area edges; windows shorter than 12 rows hide it.
 
 ![Recorded Wukong navigation, search and break reminder](assets/wukong.gif)
 
@@ -304,6 +305,7 @@ about 100ms on entering insert/replace mode. Existing typing effects and trigger
 | `w/e/W/E`; `b/B/ge/gE` | Faster downward/upward climbing |
 | `0/^/$` | Staff-assisted climb: up at line start/first nonblank, down at line end |
 | `gg/G` | Cloud to the top/bottom; explicit line counts land proportionally |
+| `/ ?` and query entry | Still left-facing lookout with one hand shading the eyes, including while deleting text |
 | Confirmed `/ ?`, `n/N/*/#` | Fiery eyes after a successful movement to a match |
 
 Single steps travel at least one visible row. File cursor boundaries do not constrain
@@ -313,6 +315,8 @@ with a short grab/crouch pose. Counts coalesce instead of queueing. Ctrl combina
 folds, marks, edit operators and jump plugins have no dedicated gestures. The actor avoids text,
 selections and floating UI; each split remembers its height but only the active one renders.
 Staff gestures use `skills.word`, occupy at most 10×6 cells, and need no extra option.
+Synchronous motions inside user Lua/`<Cmd>` mappings are supported. Canceling or failing
+a search returns to the idle grip; query entry never moves or flashes the actor.
 
 ```lua
 wukong = {

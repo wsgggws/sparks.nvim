@@ -12,6 +12,11 @@ local group, running, scheduled, transition, tween, settle, last_win
 local generation, last_input = 0, -math.huge
 local last_skill = {}
 local current_action = "idle"
+local vertical_margin = 3
+
+local function travel(win)
+	return math.max(0, api.nvim_win_get_height(win) - art.height - 2 * vertical_margin)
+end
 
 local function allowed()
 	local options = config.options
@@ -74,6 +79,14 @@ function M.refresh()
 	if not running then
 		return
 	end
+	local looking = actions.searching() and config.options.wukong.skills.eyes
+	if actions.searching() then
+		tween, settle, transition = nil, nil, nil
+		current_action = looking and "lookout" or "idle"
+		clock.cancel("wukong.body")
+	elseif current_action == "lookout" then
+		current_action = "idle"
+	end
 	advance()
 	if not allowed() or rest.status().playing then
 		tween, settle, transition, current_action = nil, nil, nil, "idle"
@@ -91,6 +104,7 @@ function M.refresh()
 		mode ~= "n"
 		and mode:sub(1, 2) ~= "no"
 		and not visual
+		and not (mode == "c" and looking)
 		and not (editing and transition and transition.kind == "hide")
 	then
 		view.close("actor")
@@ -98,14 +112,14 @@ function M.refresh()
 	end
 	local win = api.nvim_get_current_win()
 	local width, height = api.nvim_win_get_width(win), api.nvim_win_get_height(win)
-	if width < 12 or height < 7 then
+	if width < 12 or height < art.height + 2 * vertical_margin then
 		view.close("actor")
 		return
 	end
 	if win ~= last_win then
-		last_win, tween, settle, current_action = win, nil, nil, "idle"
+		last_win, tween, settle, current_action = win, nil, nil, looking and "lookout" or "idle"
 	end
-	local kind = tween and tween.kind or (settle and settle.kind or "idle")
+	local kind = looking and "lookout" or (tween and tween.kind or (settle and settle.kind or "idle"))
 	local phase = tween and math.floor(now / (kind == "word" and 50 or 70)) or 0
 	if tween and kind == "cloud" then
 		phase = math.min(3, math.floor((now - tween.started) / tween.duration * 4))
@@ -127,7 +141,7 @@ function M.refresh()
 		view.close("actor")
 		return
 	end
-	local y = math.floor(location(win) * math.max(0, height - 6) + 0.5)
+	local y = vertical_margin + math.floor(location(win) * travel(win) + 0.5)
 	local items = {}
 	for row, line in ipairs(lines) do
 		items[#items + 1] = {
@@ -143,7 +157,7 @@ function M.refresh()
 		row = y,
 		col = width - visible,
 		width = visible,
-		height = math.min(6, height - y),
+		height = art.height,
 	}, items, view.obstacles())
 end
 
@@ -157,6 +171,11 @@ local function request()
 		if owner == generation then
 			scheduled = false
 			M.refresh()
+			-- Command-line input otherwise repaints only the prompt, leaving the
+			-- old float visible even though its extmarks already contain the pose.
+			if api.nvim_get_mode().mode == "c" then
+				vim.cmd("redraw")
+			end
 		end
 	end)
 end
@@ -216,7 +235,7 @@ function M.action(event)
 	local count = math.max(1, math.min(1000000, tonumber(event.count) or 1))
 	local intensity = ({ subtle = 0.7, balanced = 1, streamer = 1.25 })[config.options.wukong.intensity]
 	-- Quantize destinations to terminal rows so short windows never swallow a key.
-	local span = math.max(1, api.nvim_win_get_height(win) - 6)
+	local span = math.max(1, travel(win))
 	local minimum = (kind == "word" or kind == "staff") and 2 or 1
 	local steps = math.max(1, math.floor(math.max(minimum, ratio * span * intensity) * count ^ 0.45 + 0.5))
 	-- Reversals start from the visible position, instead of an old destination.
@@ -318,6 +337,7 @@ function M.setup()
 		"ColorScheme",
 		"CompleteChanged",
 		"CmdlineEnter",
+		"CmdlineChanged",
 		"CmdlineLeave",
 	}, { group = group, callback = request })
 	api.nvim_create_autocmd("WinClosed", {

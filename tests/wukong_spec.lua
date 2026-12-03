@@ -68,7 +68,7 @@ test("word motions accelerate, counts coalesce, and direct line targets land pro
 	keys("b")
 	assert(state().target <= 0.51)
 	keys("5j")
-	assert(state().target > 0.55 and state().target < 0.7)
+	assert(state().target > 0.55 and state().target <= 1)
 	keys("gg")
 	eq(0, state().target)
 	keys("G")
@@ -116,7 +116,7 @@ test("single h/j steps visibly move at different heights even in short windows",
 	end
 	vim.cmd("split")
 	local split = api.nvim_get_current_win()
-	api.nvim_win_set_height(split, 9)
+	api.nvim_win_set_height(split, 14)
 	assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
 	vim.wait(150)
 	local before = row()
@@ -125,6 +125,31 @@ test("single h/j steps visibly move at different heights even in short windows",
 	local after = row()
 	api.nvim_win_close(split, true)
 	assert(after > before, "short-window single step was rounded away")
+end)
+
+test("the whole actor keeps three blank rows above and below, including after resizing", function()
+	local actor = require("sparks.wukong")
+	local function bounds(target)
+		assert(sparks.wukong_action({ kind = "cloud", target = target }))
+		vim.wait(450)
+		actor.refresh()
+		local surface = assert(state().surfaces.actor)
+		local placement = api.nvim_win_get_config(surface.win)
+		local height = api.nvim_win_get_height(0)
+		assert(surface.row >= 3, "actor is too close to the top")
+		assert(surface.row + placement.height <= height - 3, "actor is too close to the bottom")
+	end
+	bounds(0)
+	bounds(1)
+	vim.cmd("split")
+	local split = api.nvim_get_current_win()
+	api.nvim_win_set_height(split, 12)
+	bounds(0)
+	bounds(1)
+	api.nvim_win_set_height(split, 11)
+	actor.refresh()
+	eq(nil, state().surfaces.actor)
+	api.nvim_win_close(split, true)
 end)
 
 test("gg/G always reach tree endpoints even when the file cursor cannot move", function()
@@ -213,6 +238,51 @@ test("confirmed search lights the eyes while incremental and canceled searches s
 	keys("/alpha<Esc>")
 	eq("idle", state().action)
 	eq(before, state().target)
+end)
+
+test("search entry and query edits hold a still left-facing lookout, then leave cleanly", function()
+	local art = require("sparks.wukong_art")
+	local seen, failure = {}, nil
+	local group = api.nvim_create_augroup("SparksLookoutSpec", { clear = true })
+	api.nvim_create_autocmd({ "CmdlineEnter", "CmdlineChanged" }, {
+		group = group,
+		callback = function()
+			local ok, err = pcall(function()
+				vim.wait(100)
+				local kind = vim.fn.getcmdtype()
+				if kind == "/" or kind == "?" then
+					eq("lookout", state().action)
+					local surface = assert(state().surfaces.actor)
+					local row, position = surface.row, state().position
+					vim.wait(80)
+					eq(row, assert(state().surfaces.actor).row)
+					eq(position, state().position)
+					eq(0, clock.stats().jobs)
+					seen[kind] = (seen[kind] or 0) + 1
+				else
+					eq(nil, state().surfaces.actor)
+					seen.command = true
+				end
+			end)
+			failure = failure or (not ok and err or nil)
+		end,
+	})
+	keys("j/needleX<BS><Esc>") -- Search entry must stop an already running climb.
+	vim.wait(100)
+	eq("idle", state().action)
+	keys("?needleX<BS><CR>")
+	eq("search", state().action)
+	vim.wait(250)
+	keys(":<Esc>")
+	api.nvim_del_augroup_by_id(group)
+	assert(not failure, failure)
+	assert(seen["/"] >= 4 and seen["?"] >= 4 and seen.command)
+	local pose = art.frame("lookout", 0)
+	for phase = 1, 3 do
+		eq(pose, art.frame("lookout", phase))
+	end
+	assert(pose[2]:find("_", 1, true), "lookout needs a hand shading the brow")
+	assert(pose[3]:find("o", 1, true) < pose[3]:find("@", 1, true), "lookout must face left")
 end)
 
 test("insert and replace hide the actor, escape restores it, and idle stops frame jobs", function()
@@ -429,7 +499,7 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 	local art = require("sparks.wukong_art")
 	local idle = art.frame("idle", 0)
 	local crown = assert(idle[1]:find(".", 1, true))
-	for _, kind in ipairs({ "idle", "climb", "word", "staff", "search", "cloud", "top", "bottom", "land" }) do
+	for _, kind in ipairs({ "idle", "lookout", "climb", "word", "staff", "search", "cloud", "top", "bottom", "land" }) do
 		for phase = 0, 3 do
 			local lines = art.frame(kind, phase, false)
 			assert(#lines <= 6 and art.width(kind) <= 11)
@@ -450,6 +520,64 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 		local lines = art.frame(kind, 0)
 		eq(base, assert(state().surfaces.actor).col + lines[1]:find(".", 1, true) - 1)
 	end
+end)
+
+test("a real terminal repaints the lookout during search entry without a manual redraw", function()
+	local buf = api.nvim_create_buf(false, true)
+	local win = api.nvim_open_win(buf, true, {
+		relative = "editor",
+		row = 0,
+		col = 0,
+		width = 70,
+		height = 18,
+		style = "minimal",
+	})
+	local job = vim.fn.termopen({
+		vim.v.progpath,
+		"--clean",
+		"-u",
+		"tests/minimal_init.lua",
+		"-i",
+		"NONE",
+		"+lua require('sparks').setup({show_on_insert=false,wukong={rest={enabled=false}}})",
+	})
+	local function screen()
+		return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+	end
+	local ok, err = pcall(function()
+		assert(
+			vim.wait(2000, function()
+				return screen():find(".===.", 1, true)
+			end),
+			"child actor did not appear"
+		)
+		api.nvim_chan_send(job, "/needle")
+		assert(
+			vim.wait(1500, function()
+				return screen():find("o___", 1, true)
+			end),
+			"terminal still shows the idle pose"
+		)
+		api.nvim_chan_send(job, "\b")
+		assert(
+			vim.wait(500, function()
+				return screen():find("/needl", 1, true)
+			end),
+			"query editing was interrupted"
+		)
+		assert(screen():find("o___", 1, true), "query edit lost the lookout pose")
+		api.nvim_chan_send(job, "\027")
+		assert(
+			vim.wait(500, function()
+				return not screen():find("o___", 1, true)
+			end),
+			"canceled search kept the lookout"
+		)
+	end)
+	vim.fn.jobstop(job)
+	api.nvim_win_close(win, true)
+	api.nvim_buf_delete(buf, { force = true })
+	assert(ok, err)
 end)
 
 if failures > 0 then

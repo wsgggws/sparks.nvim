@@ -572,6 +572,46 @@ test("test-success integration respects edit mode while manual preview remains a
 	)
 end)
 
+test("user Lua mappings reach Wukong endpoints without animating later programmatic commands", function()
+	local api, sparks = vim.api, require("sparks")
+	setup({ wukong = { enabled = true, rest = { enabled = false } }, show_on_insert = false })
+	local lines = {}
+	for i = 1, 100 do
+		lines[i] = "line " .. i
+	end
+	api.nvim_buf_set_lines(0, 0, -1, false, lines)
+	local mappings = {
+		{ "G", "G", 1, 100 },
+		{ "gg", "gg", 0, 1 },
+		{ "20G", "G", 19 / 99, 20 },
+		{ "<F12>", "G", 1, 100 },
+		{ "<F12>", "gg", 0, 1, "<Cmd>normal! gg<CR>" },
+	}
+	local failure
+	for _, case in ipairs(mappings) do
+		local lhs = case[1] == "<F12>" and "<F12>" or case[2]
+		vim.keymap.set("n", lhs, case[5] or function()
+			vim.cmd("normal! " .. (vim.v.count > 0 and vim.v.count or "") .. case[2])
+		end)
+		local ok, err = pcall(function()
+			api.nvim_win_set_cursor(0, { 50, 0 })
+			assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+			vim.wait(150)
+			api.nvim_feedkeys(api.nvim_replace_termcodes(case[1], true, false, true), "xt", false)
+			vim.wait(500)
+			eq(case[4], api.nvim_win_get_cursor(0)[1])
+			assert(math.abs(sparks.status().wukong.position - case[3]) < 0.001, case[1] .. " lost the motion")
+			vim.cmd("normal! " .. (case[3] == 0 and "G" or "gg"))
+			vim.wait(400)
+			assert(math.abs(sparks.status().wukong.position - case[3]) < 0.001, "programmatic motion animated")
+		end)
+		vim.keymap.del("n", lhs)
+		failure = failure or (not ok and err or nil)
+	end
+	sparks.disable()
+	assert(not failure, failure)
+end)
+
 if failures > 0 then
 	error(string.format("%d of %d tests failed", failures, tests))
 end

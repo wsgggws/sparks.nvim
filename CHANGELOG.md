@@ -14,6 +14,8 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Added
 
+- A still left-facing, hand-shaded lookout pose throughout / and ? query entry,
+  controlled by skills.eyes, with fiery eyes reserved for confirmed matches.
 - Normal-mode ASCII Wukong: small half-body climbing for h/j/k/l and words,
   cloud somersaults for gg/G, and fiery eyes for confirmed searches.
 - Independent Wukong/skill switches, reduced motion, per-window heights and
@@ -35,6 +37,12 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Fixed
 
+- User-triggered Lua/<Cmd> mappings no longer lose normal! gg/G: their generated
+  keys were incorrectly filtered as independent programmatic input.
+- Wukong now keeps three blank rows above and below its whole body, including
+  clouds and window resizing; windows shorter than 12 rows hide the actor.
+- Search-entry floats repaint immediately in the terminal; command-line-only
+  redraws could leave an old pose onscreen after its extmarks had changed.
 - Wukong no longer drops LazyVim gj/gk mappings or gg/G at file boundaries.
   Small-window steps now move at least one visible row; reversals cancel old destinations.
 - Wukong's left-facing profile, round muzzle, curled ear, hands and circlet are

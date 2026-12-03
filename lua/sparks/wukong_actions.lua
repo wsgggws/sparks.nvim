@@ -3,6 +3,7 @@ local M = {}
 local api = vim.api
 local namespace = api.nvim_create_namespace("sparks.wukong.keys")
 local pending, prefix, digits, skip, search, search_origin, notify, on_input
+local mapped_input = false
 local generation, queued = 0, false
 
 local function capture()
@@ -12,6 +13,10 @@ end
 
 function M.busy()
 	return prefix ~= "" or digits ~= "" or skip or search ~= nil
+end
+
+function M.searching()
+	return search ~= nil
 end
 
 function M.flush()
@@ -79,7 +84,25 @@ local single = {
 
 local function key(raw, typed)
 	M.flush() -- The previous native motion is complete, including fast key bursts.
-	if typed == "" and prefix == "" and digits == "" and not skip then
+	if typed ~= "" then
+		mapped_input = false
+		if raw ~= typed and api.nvim_get_mode().mode == "n" then
+			local mapping = vim.fn.maparg(vim.fn.keytrans(typed), "n", false, true)
+			if mapping.callback or (mapping.rhs and mapping.rhs:lower():find("<cmd>", 1, true)) then
+				-- Lua/:normal mappings generate keys with no `typed` value. Follow
+				-- this user-triggered batch only, without wrapping the user's mapping.
+				mapped_input = true
+				prefix, digits, skip = "", "", false
+				local owner = generation
+				vim.schedule(function()
+					if owner == generation then
+						mapped_input = false
+					end
+				end)
+			end
+		end
+	end
+	if typed == "" and not mapped_input and prefix == "" and digits == "" and not skip then
 		return
 	end
 	on_input()
@@ -128,6 +151,7 @@ function M.close()
 	generation = generation + 1
 	vim.on_key(nil, namespace)
 	pending, search, search_origin, queued, prefix, digits, skip = nil, nil, nil, false, "", "", false
+	mapped_input = false
 end
 
 function M.setup(group, callback, input_callback)

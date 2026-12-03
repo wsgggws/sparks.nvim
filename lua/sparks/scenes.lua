@@ -2,8 +2,6 @@ local M = {}
 local api = vim.api
 local clock = require("sparks.clock")
 local config = require("sparks.config")
-local uv = vim.uv or vim.loop
-local buffers, last_phrase, positions = {}, {}, {}
 M.builtins = {
 	celebrate = { { effect = "ripple" }, { delay = 350, effect = "firework", text = "PASS" } },
 	love = { { effect = "constellation", text = "♥" }, { delay = 1200, effect = "heart" } },
@@ -57,79 +55,6 @@ function M.play(name)
 		return index <= #steps
 	end)
 	return true
-end
-
-function M.input(char, cursor)
-	local opts = config.options
-	local buf = api.nvim_get_current_buf()
-	if
-		not opts.enabled
-		or vim.g.sparks_enabled == false
-		or vim.b.sparks_enabled == false
-		or vim.o.paste
-		or vim.fn.reg_executing() ~= ""
-		or vim.fn.reg_recording() ~= ""
-		or vim.tbl_contains(opts.excluded_filetypes, vim.bo.filetype)
-		or vim.tbl_contains(opts.excluded_buftypes, vim.bo.buftype)
-	then
-		return
-	end
-	if cursor then
-		local expected = positions[buf]
-		if expected and (cursor[1] ~= expected[1] or cursor[2] ~= expected[2]) then
-			buffers[buf] = ""
-		end
-		positions[buf] = { cursor[1], cursor[2] + #char }
-	end
-	local text = (buffers[buf] or "") .. char
-	buffers[buf] = text:sub(-512)
-	local winner
-	for phrase in pairs(opts.phrases) do
-		if text:sub(-#phrase) == phrase and (not winner or #phrase > #winner) then
-			winner = phrase
-		end
-	end
-	if winner and uv.now() - (last_phrase[buf] or -math.huge) >= opts.phrase_cooldown then
-		last_phrase[buf] = uv.now()
-		M.play(opts.phrases[winner])
-		buffers[buf] = ""
-	end
-end
-
-function M.setup(group)
-	buffers, last_phrase, positions = {}, {}, {}
-	api.nvim_create_autocmd("InsertCharPre", {
-		group = group,
-		callback = function()
-			M.input(vim.v.char, api.nvim_win_get_cursor(0))
-			require("sparks.companion").activity()
-		end,
-	})
-	api.nvim_create_autocmd({ "InsertLeave", "BufLeave", "BufWipeout" }, {
-		group = group,
-		callback = function(args)
-			buffers[args.buf], positions[args.buf] = nil, nil
-			require("sparks.companion").pause()
-			if args.event == "BufWipeout" then
-				last_phrase[args.buf] = nil
-			end
-		end,
-	})
-	api.nvim_create_autocmd("TextChangedI", {
-		group = group,
-		callback = function(args)
-			require("sparks.companion").activity()
-			-- Break a phrase on deletion, cursor movement, or completion replacement.
-			-- Normal input is checked in InsertCharPre; buffer changes never replay text.
-			local line = api.nvim_get_current_line()
-			local col = api.nvim_win_get_cursor(0)[2]
-			local tracked = buffers[args.buf] or ""
-			local prefix = line:sub(1, col)
-			if tracked ~= "" and prefix:sub(-#tracked) ~= tracked then
-				buffers[args.buf] = ""
-			end
-		end,
-	})
 end
 
 return M

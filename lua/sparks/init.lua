@@ -10,6 +10,7 @@ local clock = require("sparks.clock")
 local uv = vim.uv or vim.loop
 
 local state = {
+	input_only = false,
 	last_trigger = 0,
 	last_activity = 0,
 	combo_count = 0,
@@ -33,6 +34,7 @@ end
 local function reset_runtime()
 	state.generation = state.generation + 1
 	state.start_pending = false
+	state.input_only = false
 	close_timer()
 	window.close()
 	particles.clear()
@@ -40,7 +42,6 @@ local function reset_runtime()
 	state.last_activity = 0
 	state.combo_count = 0
 	state.active_text = nil
-	state.diagnostic_errors = {}
 	state.heat = 0
 	state.heat_at = uv.now()
 	state.last_milestone = -math.huge
@@ -146,18 +147,18 @@ local function overlay_text(grid)
 			rows[render.combo_position]
 		)
 	end
-	if config.options.combo.meter and config.options.enable_combo and state.heat > 0.01 then
-		local filled = math.floor(state.heat * 8 + 0.5)
-		render_text_parts(
-			grid,
-			{ { text = "[" .. string.rep("=", filled) .. string.rep(" ", 8 - filled) .. "]", color = "SparksWarning" } },
-			particles.height
-		)
-	end
+end
+
+local function editing()
+	return api.nvim_get_mode().mode:match("^[iR]") ~= nil
 end
 
 local function start_animation()
 	if state.rendering or not config.options.enabled then
+		return
+	end
+	if state.input_only and not editing() then
+		reset_runtime()
 		return
 	end
 	state.rendering = true
@@ -169,6 +170,7 @@ local function start_animation()
 			and api.nvim_win_get_buf(window.state.target_win)
 		if
 			not config.options.enabled
+			or (state.input_only and not editing())
 			or vim.g.sparks_enabled == false
 			or (target_buf and vim.b[target_buf].sparks_enabled == false)
 		then
@@ -251,6 +253,8 @@ function M.emit(event)
 	local width, height = window.capture(config.options, event.win)
 	particles.resize(width, height)
 	state.last_trigger = now
+	-- Public API and previews may be used explicitly outside insert mode.
+	state.input_only = false
 	local kind = event.kind or "event"
 	if kind == "insert" then
 		if now - state.last_activity > config.options.combo_timeout then
@@ -321,7 +325,6 @@ function M.status()
 		combo = state.combo_count,
 		heat = cooled_heat(uv.now()),
 		particles = #particles.particles,
-		companion = config.options.companion.enabled and require("sparks.companion").selected() or nil,
 	})
 end
 
@@ -351,8 +354,7 @@ function M.disable()
 		require("sparks.showcase").close()
 	end
 	config.options.enabled = false
-	require("sparks.companion").close()
-	require("sparks.feedback").clear()
+	state.diagnostic_errors = {}
 	clock.clear()
 	reset_runtime()
 	return false
@@ -389,13 +391,19 @@ local function create_highlights()
 	window.reset_highlights()
 end
 
+local function emit_input(event)
+	if editing() and M.emit(event) then
+		state.input_only = true
+	end
+end
+
 local function setup_input_events(group)
 	if config.options.show_on_insert then
 		api.nvim_create_autocmd("InsertCharPre", {
 			group = group,
 			callback = function()
 				local effect = config.options.triggers[vim.v.char]
-				M.emit({ effect = effect, kind = "insert", text = vim.v.char })
+				emit_input({ effect = effect, kind = "insert", text = vim.v.char })
 			end,
 		})
 	end
@@ -422,6 +430,9 @@ local function setup_input_events(group)
 		api.nvim_create_autocmd("TextChangedI", {
 			group = group,
 			callback = function()
+				if not editing() then
+					return
+				end
 				local line_count = api.nvim_buf_line_count(0)
 				local cursor = api.nvim_win_get_cursor(0)
 				local line = api.nvim_get_current_line()
@@ -442,7 +453,7 @@ local function setup_input_events(group)
 						end
 						removed = table.concat(before, "", first, math.min(last, first + 31))
 					end
-					M.emit({
+					emit_input({
 						effect = removed ~= "" and "debris" or "explode",
 						kind = "delete",
 						text = removed ~= "" and removed or "X",
@@ -457,6 +468,9 @@ local function setup_input_events(group)
 		callback = function()
 			state.active_text = nil
 			state.combo_count = 0
+			if state.input_only then
+				reset_runtime()
+			end
 		end,
 	})
 end
@@ -472,7 +486,7 @@ local function setup_integrations(group)
 		api.nvim_create_autocmd("BufWritePost", {
 			group = group,
 			callback = function()
-				M.emit({ effect = integrations.save.effect, intensity = integrations.save.intensity, force = true })
+				emit_input({ effect = integrations.save.effect, intensity = integrations.save.intensity, force = true })
 			end,
 		})
 	end
@@ -489,7 +503,7 @@ local function setup_integrations(group)
 				local after = count_errors(args.buf)
 				state.diagnostic_errors[args.buf] = after
 				if before > 0 and after == 0 and args.buf == api.nvim_get_current_buf() then
-					M.emit({
+					emit_input({
 						effect = integrations.diagnostics_clear.effect,
 						intensity = integrations.diagnostics_clear.intensity,
 						force = true,
@@ -504,8 +518,7 @@ local function setup_integrations(group)
 				group = group,
 				pattern = pattern,
 				callback = function()
-					require("sparks.companion").activity(true)
-					M.emit({
+					emit_input({
 						effect = integrations.test_success.effect,
 						intensity = integrations.test_success.intensity,
 						force = true,
@@ -557,11 +570,6 @@ function M.setup(options)
 				end
 			end
 		end
-		for _, name in pairs(config.options.phrases) do
-			if not config.options.scenes[name] and not require("sparks.scenes").builtins[name] then
-				validation_error = "sparks.nvim: unknown phrase scene '" .. name .. "'"
-			end
-		end
 	end
 	if not validation_error then
 		for key, effect in pairs(config.options.triggers) do
@@ -585,18 +593,14 @@ function M.setup(options)
 		error(validation_error, 2)
 	end
 	clock.clear()
-	require("sparks.feedback").clear()
-	require("sparks.companion").close()
 	reset_runtime()
+	state.diagnostic_errors = {}
 	clock.configure(config.options)
 	create_highlights()
 	local group = api.nvim_create_augroup("Sparks", { clear = true })
 	api.nvim_create_autocmd("ColorScheme", { group = group, callback = create_highlights })
 	setup_input_events(group)
 	setup_integrations(group)
-	require("sparks.feedback").setup(group)
-	require("sparks.scenes").setup(group)
-	require("sparks.companion").setup()
 	api.nvim_create_user_command("SparksToggle", function()
 		vim.notify("Sparks: " .. (M.toggle() and "enabled" or "disabled"))
 	end, { force = true })
@@ -625,22 +629,7 @@ function M.setup(options)
 			return { "stars", "sand", "assemble" }
 		end,
 	})
-	api.nvim_create_user_command("SparksCompanion", function(args)
-		local companion = require("sparks.companion")
-		if args.args == "" then
-			companion.toggle()
-		elseif not companion.select(args.args) then
-			vim.notify("sparks.nvim: unknown zodiac '" .. args.args .. "'", vim.log.levels.WARN)
-		end
-	end, {
-		force = true,
-		nargs = "?",
-		complete = function()
-			local choices = { "random", "year" }
-			vim.list_extend(choices, require("sparks.zodiac").names())
-			return choices
-		end,
-	})
+
 	return M
 end
 
@@ -649,10 +638,6 @@ function M.play(name)
 		return false, "disabled_or_excluded"
 	end
 	return require("sparks.scenes").play(name)
-end
-
-function M.highlight(range)
-	return require("sparks.feedback").highlight(range)
 end
 
 return M

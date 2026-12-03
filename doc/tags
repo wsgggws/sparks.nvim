@@ -1,4 +1,3 @@
-:SparksCompanion	sparks.txt	/*:SparksCompanion*
 :SparksPreview	sparks.txt	/*:SparksPreview*
 :SparksScene	sparks.txt	/*:SparksScene*
 :SparksShowcase	sparks.txt	/*:SparksShowcase*
@@ -18,7 +17,6 @@ sparks-setup	sparks.txt	/*sparks-setup*
 sparks.disable()	sparks.txt	/*sparks.disable()*
 sparks.emit()	sparks.txt	/*sparks.emit()*
 sparks.enable()	sparks.txt	/*sparks.enable()*
-sparks.highlight()	sparks.txt	/*sparks.highlight()*
 sparks.play()	sparks.txt	/*sparks.play()*
 sparks.register_effect()	sparks.txt	/*sparks.register_effect()*
 sparks.setup()	sparks.txt	/*sparks.setup()*

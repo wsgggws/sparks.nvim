@@ -21,9 +21,6 @@ function M.close()
 	if api.nvim_win_is_valid(current.origin) then
 		api.nvim_set_current_win(current.origin)
 	end
-	if require("sparks.config").options.companion.enabled then
-		require("sparks.companion").setup()
-	end
 end
 
 function M.open(kind)
@@ -38,7 +35,6 @@ function M.open(kind)
 		return false, "disabled"
 	end
 	require("sparks").stop()
-	require("sparks.companion").close()
 	local origin, source = api.nvim_get_current_win(), api.nvim_get_current_buf()
 	local width = math.max(1, math.min(vim.o.columns - 4, api.nvim_win_get_width(origin)))
 	local height = math.max(1, math.min(vim.o.lines - 5, api.nvim_win_get_height(origin)))

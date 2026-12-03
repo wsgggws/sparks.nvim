@@ -11,7 +11,7 @@ CONTENTS                                                     *sparks-contents*
 6. Custom effects .................................. |sparks-custom-effects|
 7. Integrations ...................................... |sparks-integrations|
 8. Commands ................................................ |sparks-commands|
-9. Scenes, feedback, and gallery ......................... |sparks-experience|
+9. Animation enhancements and scenes ......................... |sparks-experience|
 10. Health and performance ............................... |sparks-health|
 
 =============================================================================
@@ -23,7 +23,9 @@ default. Neovim 0.10 or newer is required.
 
 Treesitter parsers and sound players are optional. Without a parser, Sparks
 uses fallback highlight groups. Sound is disabled by default.
-New visual features are enabled by default and can be explicitly disabled.
+Automatic particles play only in insert/replace mode and stop on leaving it.
+Manual previews, scenes, showcases, and emit() remain available in normal mode.
+Text/selection avoidance and nearby whitespace emission default to on.
 
 =============================================================================
 SETUP                                                        *sparks-setup*
@@ -144,7 +146,8 @@ particle_colors ~
     Map from effect name to a list of Neovim highlight groups.
 
 show_on_insert, show_on_delete ~
-    Enable insert and delete detection. Both default to true.
+    Enable insert/replace input and delete detection. Both default to true.
+    Automatic animations stop immediately on leaving edit mode.
 
 enable_combo, combo_threshold, combo_timeout ~
     Control combo counting. A combo restarts after `combo_timeout`
@@ -273,7 +276,7 @@ table, and mutates that particle: >lua
 =============================================================================
 INTEGRATIONS                                            *sparks-integrations*
 
-Integrations are disabled by default: >lua
+Integrations are enabled by default and only animate in insert/replace mode: >lua
 
     require("sparks").setup({
       integrations = {
@@ -329,19 +332,12 @@ COMMANDS                                                  *sparks-commands*
     stars. Source text, registers, and undo history are preserved. Automatically
     closes after four seconds; q/Esc/Enter also exit.
 
-:SparksCompanion [random|year|animal]                      *:SparksCompanion*
-    Toggle a bottom-right companion. Only insert/replace input animates it;
-    normal mode is still. Defaults to on. companion.enabled=false hides it.
-    With an argument, select that zodiac or selection mode and enable the
-    companion. English and Chinese names work; English names support completion.
-    This only changes the current session; edit companion.zodiac to persist it.
-
 :checkhealth sparks
     Check the Neovim version, configuration, sound player, Treesitter capture
     support, and render budget.
 
 =============================================================================
-SCENES, FEEDBACK, AND GALLERY                            *sparks-experience*
+ANIMATION ENHANCEMENTS AND SCENES                            *sparks-experience*
 
 Additional built-in effects: firework (launch/burst/embers), ripple (ring),
 orbit (orbital stars), sakura (petals), constellation (assemble event.text),
@@ -358,21 +354,14 @@ New default flags and customization examples: >lua
         prefer_whitespace = true,
       },
       performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
-      combo = { smooth = true, cooldown = 1800, meter = true },
-      feedback = {
-        enabled = true, yank = true, paste = true, undo = true, search = true,
-        duration = 300, max_cells = 2000,
-      },
+      combo = { smooth = true, cooldown = 1800 },
       scenes = {
         personal = {
           { effect = "constellation", text = "SPARKS" },
           { delay = 1200, effect = "firework", intensity = 2 },
         },
       },
-      phrases = { ["hello stars"] = "personal" },
-      phrase_cooldown = 3000,
       projects = { ["~/work/demo"] = { preset = "streamer" } },
-      companion = { enabled = true, zodiac = "random", right_padding = 12 },
     })
 <
 Text and selection avoidance apply to transparent overlays. Text geometry uses
@@ -383,86 +372,31 @@ when absent). Non-truecolor terminals use character fading instead.
 
 The adaptive budget reduces NEW emissions under load and recovers gradually;
 it never exceeds max_particles. Milestone fireworks obey combo.cooldown (ms).
-combo.meter draws an optional energy bar. Combo heat cools after inactivity.
-
-Feedback observes edits without remapping keys. Yank fades, normal-mode p/P
-paste sweeps, undo/redo pulses, and single-line search destinations pulse.
-Each buffer has at most one feedback task; edits cancel stale highlights.
-Custom integrations can call |sparks.highlight()|.
-All operations default to on. Set feedback.enabled=false to disable all range
-feedback, or turn off individual operation flags.
+Combo heat cools after inactivity.
 
 Scene delay is milliseconds after the preceding step (first step: after start).
 Maximum 32 steps, 10000ms per delay, intensity 0..10. A new scene replaces the
 previous scene. Switching windows or buffers, disable, and setup cancel steps.
-Phrases are suffix matches of normal input, not searches through existing file
-content. Longest match wins; paste and macros are ignored. Movement, deletion,
-and replacement interrupt matching. No typed text is persisted to disk.
-Default phrase map: :spark: -> celebrate, :love: -> love, :zen: -> focus.
-Supplying phrases replaces the map; phrases={} disables phrase matching.
-
 Project overrides resolve at setup using the longest directory match and take
 precedence over general options. Call setup again after changing directories.
 
 vim.g.sparks_enabled and vim.b.sparks_enabled may be set to false to suppress
 global/buffer feedback; force does not bypass them. Use :SparksToggle for
-immediate cleanup. An enabled companion keeps a lightweight clock job alive.
-companion.enabled=false disables it; combo.meter=false hides the energy bar.
-companion.zodiac selects a printable-ASCII zodiac sprite:
-    "random" (default) picks once per Neovim process; setup and toggle retain it.
-    "year" uses the current local Gregorian year, changing on January 1 rather
-    than Lunar New Year (2026: horse, 2027: goat).
-    A fixed name: rat, ox, tiger, rabbit, dragon, snake, horse, goat, monkey,
-    rooster, dog, pig. The corresponding Chinese names are also accepted.
-Every sprite has still, typing, and success expressions. Success jumps require
-active input too; test-success events alone do not start companion animation.
-Each animal uses its own compact 9-10 line ASCII silhouette. Horse is an
-ordinary horse without equipment. Snake has a single eye in profile, a wedge
-head, slanting neck, and coiled body; it flicks its tongue rather than blinking.
-Four-phase motions: rat tail, ox chewing grass, tiger tail, rabbit ears/nose,
-dragon soaring above clouds with body/tail waves, snake left-only tongue,
-horse hooves/mane, goat beard, monkey scratching above its ears, rooster
-pecking, dog mouth/sound-wave barking, and pig snout/snorting. Gestures play
-only during insert/replace input. Pausing input for 900ms or leaving insert
-mode restores the still frame; entering insert mode alone does not animate.
-Every animal and pose fits the same compact canvas: 24 columns by 10 rows,
-about 52% less area than 42x12. Animals have been redrawn, including a coiled flying
-Chinese dragon. Snake's head stays fixed facing left; only its tongue moves.
-Smaller silhouettes are padded and aligned at the bottom right; switching
-species and playing gestures do not resize the dock. Only ASCII strokes are
-drawn. The dock avoids text and visual selections.
-companion.right_padding is the number of English-character columns between
-the canvas and the current editing window's right edge. Default: 12, range
-0..200, integers only. Narrow windows reduce the padding to keep the canvas
-inside; windows without room for the sprite hide it.
-The last random choice is stored in stdpath("state")/sparks/companion-zodiac to
-avoid repeating on consecutive sessions. Unwritable storage falls back to
-random selection without persistence. No particle RNG seed is changed.
-Save, diagnostics-clear, and test-success integrations default to enabled;
-set each integrations entry's enabled flag to false to disable it.
+immediate cleanup. Without active animations there is no persistent clock job.
+Save, diagnostics-clear, and test-success integrations default to enabled and
+play only while editing. To use them explicitly in any mode, call emit().
 
 play(name)                                                   *sparks.play()*
     Play a named scene. Returns true, or false and a rejection reason.
 
-highlight(range)                                        *sparks.highlight()*
-    Animate a buffer range without changing text. start and finish are pairs
-    of zero-based row and byte column; finish is exclusive. Optional buf,
-    duration (ms), group, style (fade/pulse/sweep). Returns true, or false and
-    a rejection reason. Example: >lua
-
-    require("sparks").highlight({
-      start = { 0, 0 }, finish = { 0, 12 }, style = "pulse",
-    })
-<
 status()                                                   *sparks.status()*
     Returns a snapshot: enabled, combo, heat (0..1), particles, frame_ms
-    (smoothed CPU cost), quality (0..1), frames, coalesced, jobs, and companion
-    (selected zodiac name, absent when disabled). Suitable
+    (smoothed CPU cost), quality (0..1), frames, coalesced, and jobs. Suitable
     for a statusline; never returns mutable internal animation state.
 
 stop()                                                       *sparks.stop()*
-    Cancel the particle animation, scene, and automatic tour. Companion and
-    range highlights are independent; disable() closes all animations.
+    Cancel the particle animation, scene, and automatic tour. disable() also
+    closes manual gallery and showcase windows.
 
 =============================================================================
 HEALTH AND PERFORMANCE                                      *sparks-health*

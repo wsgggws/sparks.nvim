@@ -1,4 +1,4 @@
--- One timer for particles, range feedback, scenes, and the companion.
+-- One timer for particles, scenes, previews, and showcases.
 local M = {}
 local uv = vim.uv or vim.loop
 local jobs = {}

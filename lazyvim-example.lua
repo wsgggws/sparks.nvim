@@ -6,9 +6,11 @@ return {
 		position = "right-center",
 		render = {
 			radius = 6,
+			avoid_text = true,
+			avoid_selection = true,
+			prefer_whitespace = true,
 		},
-		-- Edit feedback, phrase scenes and the companion are enabled by default.
-		-- Disable individually with feedback.enabled=false, phrases={}, or companion.enabled=false.
+		-- Automatic particles play only while editing. Avoidance defaults to on.
 		enable_sound = false,
 		integrations = {
 			save = { enabled = true, effect = "ripple", intensity = 1 },

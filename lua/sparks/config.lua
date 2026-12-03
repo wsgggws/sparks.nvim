@@ -66,21 +66,9 @@ M.defaults = {
 	particle_multiplier = 1,
 	max_particles = 180,
 	performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
-	combo = { smooth = true, cooldown = 1800, meter = true },
-	feedback = {
-		enabled = true,
-		yank = true,
-		paste = true,
-		search = true,
-		undo = true,
-		duration = 300,
-		max_cells = 2000,
-	},
+	combo = { smooth = true, cooldown = 1800 },
 	scenes = {},
-	phrases = { [":spark:"] = "celebrate", [":love:"] = "love", [":zen:"] = "focus" },
-	phrase_cooldown = 3000,
 	projects = {},
-	companion = { enabled = true, zodiac = "random", right_padding = 12 },
 	render = {
 		mode = "fixed",
 		radius = 6,
@@ -164,7 +152,6 @@ local replace_keys = {
 	default_effect = true,
 	excluded_buftypes = true,
 	excluded_filetypes = true,
-	phrases = true,
 }
 
 local function merge(base, override)
@@ -203,7 +190,7 @@ local function assert_list(options, key)
 end
 
 local function validate(options)
-	for _, key in ipairs({ "performance", "combo", "feedback", "scenes", "phrases", "projects", "companion" }) do
+	for _, key in ipairs({ "performance", "combo", "scenes", "projects" }) do
 		if type(options[key]) ~= "table" then
 			error("sparks.nvim: " .. key .. " must be a table", 3)
 		end
@@ -211,34 +198,14 @@ local function validate(options)
 	assert_number(options.performance, "frame_budget_ms", 0.1, 1000)
 	assert_number(options.performance, "min_quality", 0.05, 1)
 	assert_number(options.combo, "cooldown", 0)
-	assert_number(options.feedback, "duration", 1, 5000)
-	assert_number(options.feedback, "max_cells", 1, 10000)
-	assert_number(options, "phrase_cooldown", 0)
-	assert_number(options.companion, "right_padding", 0, 200)
-	if options.companion.right_padding % 1 ~= 0 then
-		error("sparks.nvim: companion.right_padding must be an integer", 3)
-	end
-	if not require("sparks.zodiac").valid(options.companion.zodiac) then
-		error(
-			"sparks.nvim: companion.zodiac must be 'random', 'year', or a Chinese zodiac name (e.g. 'dragon' or '龙')",
-			3
-		)
-	end
 	for _, spec in ipairs({
 		{ options.performance, { "adaptive" } },
-		{ options.combo, { "smooth", "meter" } },
-		{ options.feedback, { "enabled", "yank", "paste", "search", "undo" } },
-		{ options.companion, { "enabled" } },
+		{ options.combo, { "smooth" } },
 	}) do
 		for _, key in ipairs(spec[2]) do
 			if type(spec[1][key]) ~= "boolean" then
 				error("sparks.nvim: " .. key .. " must be a boolean", 3)
 			end
-		end
-	end
-	for phrase, scene in pairs(options.phrases) do
-		if type(phrase) ~= "string" or phrase == "" or #phrase > 256 or type(scene) ~= "string" then
-			error("sparks.nvim: phrases must map non-empty strings (up to 256 bytes) to scene names", 3)
 		end
 	end
 	for name, steps in pairs(options.scenes) do

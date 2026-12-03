@@ -12,9 +12,6 @@ sparks.setup({
 	preset = "power",
 	enable_combo = false,
 	enable_sound = false,
-	companion = { enabled = false },
-	feedback = { enabled = false },
-	phrases = {},
 	position = "cursor",
 })
 
@@ -66,9 +63,6 @@ sparks.setup({
 	enable_sound = false,
 	position = "cursor",
 	render = { avoid_text = true, prefer_whitespace = true },
-	companion = { enabled = false },
-	feedback = { enabled = false },
-	phrases = {},
 })
 window.capture(config.options)
 local width, height = window.create(config.options)

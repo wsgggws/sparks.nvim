@@ -4,13 +4,9 @@ local config = require("sparks.config")
 local particles = require("sparks.particles")
 local clock = require("sparks.clock")
 local failures, total = 0, 0
--- Tests opt independent features in explicitly so task counts remain meaningful.
+-- Geometry-specific regressions opt out of avoidance where needed.
 local function setup(options)
 	return sparks.setup(vim.tbl_deep_extend("force", {
-		companion = { enabled = false },
-		phrases = {},
-		combo = { meter = false },
-		feedback = { yank = false, paste = false, search = false, undo = false },
 		render = { avoid_text = false, prefer_whitespace = false },
 	}, options or {}))
 end
@@ -36,10 +32,6 @@ local function test(name, run)
 	vim.b.sparks_enabled = nil
 end
 
-local function marks(buf)
-	return api.nvim_buf_get_extmarks(buf, api.nvim_get_namespaces()["sparks.feedback"], 0, -1, { details = true })
-end
-
 local function press(key)
 	for _, mapping in ipairs(api.nvim_buf_get_keymap(0, "n")) do
 		if mapping.lhs == key then
@@ -49,36 +41,6 @@ local function press(key)
 	end
 	error("missing gallery mapping " .. key)
 end
-
-test("the complete experience is on by default and can be explicitly disabled", function()
-	sparks.setup()
-	local options = config.options
-	eq(true, options.feedback.enabled)
-	for _, feature in ipairs({ "yank", "paste", "search", "undo" }) do
-		eq(true, options.feedback[feature])
-	end
-	eq(true, options.companion.enabled)
-	eq(12, options.companion.right_padding)
-	eq(true, options.combo.meter)
-	eq(true, options.render.transparent)
-	eq(true, options.render.avoid_text)
-	eq(true, options.render.prefer_whitespace)
-	eq("celebrate", options.phrases[":spark:"])
-	for _, integration in pairs(options.integrations) do
-		eq(true, integration.enabled)
-	end
-	eq(1, clock.stats().jobs)
-	sparks.setup({
-		feedback = { enabled = false },
-		companion = { enabled = false },
-		phrases = {},
-		combo = { meter = false },
-	})
-	eq(false, config.options.feedback.enabled)
-	eq(false, config.options.companion.enabled)
-	eq({}, config.options.phrases)
-	eq(0, clock.stats().jobs)
-end)
 
 test("legacy and signature trajectories agree at 20, 30 and 60 FPS", function()
 	local function run(effect, fps)
@@ -375,92 +337,6 @@ test("closing the gallery window restores options and releases its autocmds", fu
 	eq(false, pcall(api.nvim_get_autocmds, { group = "SparksGallery" }))
 end)
 
-test("range feedback uses byte columns and leaves Unicode buffer and mappings unchanged", function()
-	api.nvim_buf_set_lines(0, 0, -1, false, { "local 名字 = '玥'", "return 名字" })
-	local buf = api.nvim_get_current_buf()
-	local before = api.nvim_buf_get_lines(buf, 0, -1, false)
-	local mappings = api.nvim_buf_get_keymap(buf, "n")
-	eq(true, sparks.highlight({ start = { 0, 6 }, finish = { 0, 12 }, duration = 120 }))
-	assert(vim.wait(100, function()
-		return #marks(buf) > 0
-	end))
-	local mark = marks(buf)[1]
-	eq(6, mark[3])
-	eq(12, mark[4].end_col)
-	eq(before, api.nvim_buf_get_lines(buf, 0, -1, false))
-	eq(mappings, api.nvim_buf_get_keymap(buf, "n"))
-	assert(vim.wait(300, function()
-		return #marks(buf) == 0
-	end))
-end)
-
-test("yank highlights automatically without overwriting operator mappings", function()
-	setup({ feedback = { yank = true } })
-	api.nvim_buf_set_lines(0, 0, -1, false, { "copy me" })
-	api.nvim_win_set_cursor(0, { 1, 0 })
-	vim.cmd("normal! yy")
-	assert(vim.wait(100, function()
-		return #marks(api.nvim_get_current_buf()) > 0
-	end))
-end)
-
-test("editing a highlighted range cancels stale extmarks", function()
-	api.nvim_buf_set_lines(0, 0, -1, false, { "hello" })
-	local buf = api.nvim_get_current_buf()
-	sparks.highlight({ start = { 0, 0 }, finish = { 0, 5 } })
-	assert(vim.wait(100, function()
-		return #marks(buf) > 0
-	end))
-	api.nvim_buf_set_lines(buf, 0, -1, false, { "changed" })
-	assert(vim.wait(100, function()
-		return #marks(buf) == 0
-	end))
-end)
-
-test("paste and undo feedback observe existing commands without mapping them", function()
-	setup({ feedback = { paste = true, undo = true } })
-	api.nvim_buf_set_lines(0, 0, -1, false, { "hello world" })
-	api.nvim_win_set_cursor(0, { 1, 0 })
-	api.nvim_exec_autocmds("BufEnter", { buffer = 0 })
-	vim.fn.setreg('"', " inserted")
-	api.nvim_feedkeys("p", "xt", false)
-	api.nvim_exec_autocmds("TextChanged", { buffer = 0 })
-	assert(
-		vim.wait(100, function()
-			return #marks(api.nvim_get_current_buf()) > 0
-		end),
-		"paste was not highlighted"
-	)
-	api.nvim_exec_autocmds("BufEnter", { buffer = 0 })
-	require("sparks.feedback").highlight({ start = { 0, 0 }, finish = { 0, 1 }, duration = 1 })
-	vim.wait(40)
-	vim.cmd("normal! u")
-	api.nvim_exec_autocmds("TextChanged", { buffer = 0 })
-	assert(
-		vim.wait(100, function()
-			return #marks(api.nvim_get_current_buf()) > 0
-		end),
-		"undo was not highlighted"
-	)
-	for _, map in ipairs(api.nvim_buf_get_keymap(0, "n")) do
-		assert(map.lhs ~= "p" and map.lhs ~= "u")
-	end
-end)
-
-test("search navigation highlights the match at the destination", function()
-	setup({ feedback = { search = true } })
-	api.nvim_buf_set_lines(0, 0, -1, false, { "hello target", "other target" })
-	vim.fn.setreg("/", "target")
-	vim.o.hlsearch = true
-	vim.v.hlsearch = 1
-	api.nvim_win_set_cursor(0, { 2, 6 })
-	api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })
-	assert(vim.wait(100, function()
-		return #marks(api.nvim_get_current_buf()) > 0
-	end))
-	eq(1, marks(api.nvim_get_current_buf())[1][2])
-end)
-
 test("scene steps execute in order and disabling cancels later steps", function()
 	setup({ scenes = { test = { { effect = "ripple" }, { delay = 100, effect = "firework" } } } })
 	eq(true, sparks.play("test"))
@@ -482,61 +358,89 @@ test("scene steps execute in order and disabling cancels later steps", function(
 	eq(0, clock.stats().jobs)
 end)
 
-test("short phrases trigger Unicode scenes once and longest match wins", function()
-	setup({ phrases = { ["玥"] = "love", ["爱玥"] = "focus" } })
-	local scenes = require("sparks.scenes")
-	scenes.input("爱")
-	scenes.input("玥")
-	assert(vim.wait(100, function()
-		return #particles.particles > 0
-	end))
-	eq("orbit", particles.particles[1].type)
-	local count = #particles.particles
-	scenes.input("爱")
-	scenes.input("玥")
-	eq(count, #particles.particles)
-end)
-
-test("real insert, combo shakes, and backspace events animate outside textlock", function()
-	sparks.setup({ show_on_insert = true, show_on_delete = true, enable_shake = true, throttle = 0 })
+test("real edit input preserves Unicode, combo bursts and deletion debris and stops on escape", function()
+	setup({ show_on_insert = true, show_on_delete = true, enable_shake = true, throttle = 0 })
 	vim.v.errmsg = ""
 	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-	api.nvim_feedkeys("i你好abc" .. api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
-	eq("你好abc", api.nvim_get_current_line())
-	assert(vim.wait(100, function()
-		return require("sparks.window").is_valid()
-	end))
-	assert(#particles.particles > 0)
-	api.nvim_feedkeys("A1234567890abc" .. api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
-	eq("", vim.v.errmsg)
-	api.nvim_feedkeys("A" .. api.nvim_replace_termcodes("<BS><BS><Esc>", true, false, true), "xt", false)
-	api.nvim_exec_autocmds("TextChangedI", { buffer = 0 })
-	eq("你好abc1234567890a", api.nvim_get_current_line())
-	local debris = false
-	for _, p in ipairs(particles.particles) do
-		if p.type == "debris" then
-			debris = true
+	local failure, stages = nil, {}
+	_G.sparks_edit_check = function(stage)
+		local ok, err = pcall(function()
+			eq("i", api.nvim_get_mode().mode)
+			if stage == "delete" then
+				api.nvim_exec_autocmds("TextChangedI", { buffer = 0 })
+				local debris = false
+				for _, particle in ipairs(particles.particles) do
+					debris = debris or particle.type == "debris"
+				end
+				assert(debris, "deleted text did not become debris")
+			else
+				assert(vim.wait(100, function()
+					return require("sparks.window").is_valid()
+				end))
+				assert(#particles.particles > 0)
+			end
+			stages[stage] = true
+		end)
+		if not ok then
+			failure = err
 		end
 	end
-	assert(debris, "deleted text did not become debris")
+	local keys =
+		"i你好abc<Cmd>lua sparks_edit_check('insert')<CR>1234567890abc<Cmd>lua sparks_edit_check('combo')<CR><BS><BS><Cmd>lua sparks_edit_check('delete')<CR><Esc>"
+	api.nvim_feedkeys(api.nvim_replace_termcodes(keys, true, false, true), "xt", false)
+	_G.sparks_edit_check = nil
+	assert(not failure, failure)
+	assert(stages.insert and stages.combo and stages.delete)
+	eq("你好abc1234567890a", api.nvim_get_current_line())
+	vim.wait(60) -- A scheduled start from InsertCharPre must not reopen in normal mode.
+	eq(false, require("sparks.window").is_valid())
+	eq(0, #particles.particles)
+	eq(0, clock.stats().jobs)
 	eq("", vim.v.errmsg)
 end)
 
-test("phrases match actual inserted text and never join across a cursor jump", function()
-	setup({ show_on_insert = false, phrases = { ["abc"] = "celebrate" } })
-	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-	api.nvim_feedkeys("iabc" .. api.nvim_replace_termcodes("<Esc>", true, false, true), "xt", false)
-	assert(
-		vim.wait(150, function()
-			return #particles.particles > 0
-		end),
-		"phrase was not observed with insert particles disabled"
-	)
-	setup({ show_on_insert = false, phrases = { ["abc"] = "celebrate" } })
-	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-	api.nvim_feedkeys("iab" .. api.nvim_replace_termcodes("<Left>c<Esc>", true, false, true), "xt", false)
-	vim.wait(60)
+test("normal edits and former phrase text do not start independent animations", function()
+	setup({ show_on_insert = false, show_on_delete = false })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "abc" })
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	vim.cmd("normal! yy")
+	api.nvim_exec_autocmds("TextChanged", { buffer = 0 })
+	api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })
+	api.nvim_feedkeys(api.nvim_replace_termcodes("A:spark:<Esc>", true, false, true), "xt", false)
+	vim.wait(80)
 	eq(0, #particles.particles)
+	eq(0, clock.stats().jobs)
+	eq(false, require("sparks.window").is_valid())
+end)
+
+test("replace-mode input plays fireworks and closes them on escape", function()
+	setup({ default_effect = "firework" })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "abc" })
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	local checked, failure
+	_G.sparks_replace_check = function()
+		local ok, err = pcall(function()
+			assert(api.nvim_get_mode().mode:match("^R"))
+			assert(vim.wait(100, function()
+				return require("sparks.window").is_valid()
+			end))
+			assert(#particles.particles > 0)
+			eq("firework", particles.particles[1].type)
+			checked = true
+		end)
+		if not ok then
+			failure = err
+		end
+	end
+	local keys = "RZ<Cmd>lua sparks_replace_check()<CR><Esc>"
+	api.nvim_feedkeys(api.nvim_replace_termcodes(keys, true, false, true), "xt", false)
+	_G.sparks_replace_check = nil
+	assert(not failure, failure)
+	assert(checked, "replace-mode check did not run")
+	eq("Zbc", api.nvim_get_current_line())
+	vim.wait(40)
+	eq(0, clock.stats().jobs)
+	eq(false, require("sparks.window").is_valid())
 end)
 
 test("the most specific project override wins without changing global triggers", function()
@@ -571,354 +475,6 @@ test("showcases animate a disposable copy and preserve source text and undo", fu
 		eq(undo, after)
 	end
 	eq(0, clock.stats().jobs)
-end)
-
-test("companion stays still after normal-mode activity and closes with the plugin", function()
-	setup({ companion = { enabled = true } })
-	require("sparks.companion").activity(true)
-	local expected = require("sparks.zodiac").frame(require("sparks.companion").selected(), "idle")
-	assert(vim.wait(200, function()
-		for _, win in ipairs(api.nvim_list_wins()) do
-			local lines = api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false)
-			if vim.deep_equal(expected, lines) then
-				return true
-			end
-		end
-	end))
-	sparks.disable()
-	eq(0, clock.stats().jobs)
-end)
-
-test("the default companion hides when no empty dock is available", function()
-	setup({ companion = { enabled = true } })
-	local height, width = api.nvim_win_get_height(0), api.nvim_win_get_width(0)
-	local wrap = vim.wo.wrap
-	vim.wo.wrap = false
-	local lines = {}
-	for row = 1, height * 2 do
-		lines[row] = string.rep("X", width)
-	end
-	api.nvim_buf_set_lines(0, 0, -1, false, lines)
-	api.nvim_win_set_cursor(0, { 1, 0 })
-	vim.cmd("normal! gg")
-	vim.cmd("redraw")
-	vim.wait(250)
-	local namespace = api.nvim_get_namespaces()["sparks.companion"]
-	for _, win in ipairs(api.nvim_list_wins()) do
-		eq(0, #api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), namespace, 0, -1, {}))
-	end
-	vim.wo.wrap = wrap
-end)
-
-test("all twelve zodiac sprites fit the same compact 24x10 ASCII canvas across every species and pose", function()
-	local zodiac = require("sparks.zodiac")
-	local names = zodiac.names()
-	eq(12, #names)
-	local seen = {}
-	local _, common_width, common_height = zodiac.frame(names[1], "idle")
-	eq(24, common_width)
-	eq(10, common_height)
-	for _, name in ipairs(names) do
-		local idle, width, height = zodiac.frame(name, "idle")
-		eq(common_width, width)
-		eq(common_height, height)
-		local signature = table.concat(idle, "\n")
-		assert(not seen[signature], "duplicate zodiac sprite: " .. name)
-		seen[signature] = true
-		for _, mood in ipairs({ "idle", "active", "success" }) do
-			for phase = 0, 3 do
-				local lines, frame_width, frame_height = zodiac.frame(name, mood, phase)
-				eq(width, frame_width)
-				eq(height, frame_height)
-				eq(height, #lines)
-				for _, line in ipairs(lines) do
-					eq(width, #line)
-					assert(not line:find("[^\032-\126]"), name .. " contains non-ASCII characters")
-				end
-			end
-		end
-	end
-	eq("dragon", zodiac.choose("龙"))
-	eq("rat", zodiac.choose("鼠"))
-end)
-
-test("year selection follows the twelve-year cycle with a Gregorian January boundary", function()
-	local zodiac = require("sparks.zodiac")
-	local expected =
-		{ "rat", "ox", "tiger", "rabbit", "dragon", "snake", "horse", "goat", "monkey", "rooster", "dog", "pig" }
-	for index, name in ipairs(expected) do
-		eq(name, zodiac.choose("year", 2020 + index - 1))
-		eq(name, zodiac.choose("year", 2032 + index - 1))
-	end
-	eq("horse", zodiac.choose("year", 2026))
-	eq("goat", zodiac.choose("year", 2027))
-	eq(zodiac.choose("year", tonumber(os.date("%Y"))), zodiac.choose("year"))
-end)
-
-test("every zodiac moves anatomical features beyond eye expressions", function()
-	local zodiac = require("sparks.zodiac")
-	for _, name in ipairs(zodiac.names()) do
-		local base = zodiac.frame(name, "active", 0)
-		local changed = false
-		for phase = 1, 3 do
-			local lines = zodiac.frame(name, "active", phase)
-			for row, line in ipairs(lines) do
-				for col = 1, #line do
-					local a, b = base[row]:sub(col, col), line:sub(col, col)
-					if a ~= b and ((a:match("[^ oO%^%-]") ~= nil) or (b:match("[^ oO%^%-]") ~= nil)) then
-						changed = true
-					end
-				end
-			end
-		end
-		assert(changed, name .. " only changes its eyes")
-	end
-end)
-
-test("snake only flicks its tongue left while its head and coiled body stay still", function()
-	local zodiac = require("sparks.zodiac")
-	local retracted, width, height = zodiac.frame("snake", "active", 0)
-	local extended = zodiac.frame("snake", "active", 2)
-	local tongue_row = height - 10 + 3
-	assert(not retracted[tongue_row]:find(">--", 1, true))
-	assert(extended[tongue_row]:match("^%s*>%-%-<"), "fork must extend left from the fixed left-facing mouth")
-	for _, mood in ipairs({ "idle", "active", "success" }) do
-		for phase = 0, 3 do
-			local lines, w, h = zodiac.frame("snake", mood, phase)
-			eq(width, w)
-			eq(height, h)
-			for row, line in ipairs(lines) do
-				if row ~= tongue_row then
-					eq(retracted[row], line)
-				end
-			end
-		end
-	end
-end)
-
-test("chewing, scratching above the ears, and barking animate the requested body parts", function()
-	local zodiac = require("sparks.zodiac")
-	for _, gesture in ipairs({
-		{ name = "ox", height = 10, moving_rows = { 7, 8 } },
-		{ name = "monkey", height = 9, moving_rows = { 2 } },
-		{ name = "dog", height = 10, moving_rows = { 7, 8 } },
-	}) do
-		local rest = zodiac.frame(gesture.name, "active", 0)
-		local moving = zodiac.frame(gesture.name, "active", 1)
-		for row, line in ipairs(rest) do
-			if vim.tbl_contains(gesture.moving_rows, row - (#rest - gesture.height)) then
-				assert(line ~= moving[row], gesture.name .. " did not animate its gesture")
-			else
-				eq(line, moving[row])
-			end
-		end
-	end
-	local barking = zodiac.frame("dog", "active", 2)
-	assert(barking[#barking - 2]:find(")))", 1, true))
-end)
-
-test("companion animates only during insert input and stays still in normal mode and after pauses", function()
-	local companion = require("sparks.companion")
-	local zodiac = require("sparks.zodiac")
-	local uv = vim.uv or vim.loop
-	local original_add, original_mode, original_now = clock.add, api.nvim_get_mode, uv.now
-	local draw, mode, now = nil, "n", 1000
-	clock.add = function(id, callback, ...)
-		if id == "companion" then
-			draw = callback
-		else
-			return original_add(id, callback, ...)
-		end
-	end
-	api.nvim_get_mode = function()
-		return { mode = mode, blocking = false }
-	end
-	uv.now = function()
-		return now
-	end
-	local ok, err = xpcall(function()
-		api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-		setup({ companion = { enabled = true, zodiac = "monkey" } })
-		local elapsed = 0
-		local function snapshot()
-			elapsed = elapsed + 0.25
-			draw(0.25, elapsed)
-			local namespace = api.nvim_get_namespaces()["sparks.companion"]
-			for _, win in ipairs(api.nvim_list_wins()) do
-				local buf = api.nvim_win_get_buf(win)
-				if #api.nvim_buf_get_extmarks(buf, namespace, 0, -1, {}) > 0 then
-					return { lines = api.nvim_buf_get_lines(buf, 0, -1, false), row = api.nvim_win_get_config(win).row }
-				end
-			end
-			error("missing companion")
-		end
-		local idle = snapshot()
-		companion.activity(true)
-		eq(idle, snapshot()) -- A test-success event must not animate normal mode.
-		mode = "i"
-		eq(idle, snapshot()) -- Entering insert mode alone is not input.
-		companion.activity()
-		local animated = false
-		for _ = 1, 4 do
-			animated = not vim.deep_equal(idle, snapshot()) or animated
-		end
-		assert(animated, "typing never animated the companion")
-		now = now + 901
-		eq(idle, snapshot())
-		eq(idle, snapshot()) -- Paused insert mode returns to a stable frame.
-		companion.activity()
-		mode = "n"
-		eq(idle, snapshot())
-		mode = "i"
-		eq(idle, snapshot()) -- Re-entering insert mode must not revive previous input.
-		companion.activity()
-		api.nvim_exec_autocmds("InsertLeave", { modeline = false })
-		eq(idle, snapshot()) -- A fast escape/re-entry between frames also clears activity.
-		eq(zodiac.frame("monkey", "idle", 0), idle.lines)
-	end, debug.traceback)
-	clock.add, api.nvim_get_mode, uv.now = original_add, original_mode, original_now
-	companion.close()
-	assert(ok, err)
-end)
-
-test("companion right padding is configurable in English character columns", function()
-	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-	for _, padding in ipairs({ 12, 5, 0 }) do
-		setup({ companion = { enabled = true, zodiac = "horse", right_padding = padding } })
-		local namespace = api.nvim_get_namespaces()["sparks.companion"]
-		assert(vim.wait(200, function()
-			for _, win in ipairs(api.nvim_list_wins()) do
-				if #api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), namespace, 0, -1, {}) > 0 then
-					local placement = api.nvim_win_get_config(win)
-					eq(padding, api.nvim_win_get_width(placement.win) - placement.col - placement.width)
-					return true
-				end
-			end
-		end))
-	end
-	eq(false, pcall(setup, { companion = { right_padding = -1 } }))
-	eq(false, pcall(setup, { companion = { right_padding = 1.5 } }))
-end)
-
-test("random zodiac is stable across setup and toggle and does not reseed particle randomness", function()
-	local zodiac = require("sparks.zodiac")
-	math.randomseed(343)
-	local expected = math.random()
-	math.randomseed(343)
-	local selected = zodiac.choose("random")
-	eq(expected, math.random())
-	setup({ companion = { enabled = true, zodiac = "random" } })
-	eq(selected, require("sparks.companion").selected())
-	require("sparks.companion").toggle()
-	require("sparks.companion").toggle()
-	eq(selected, require("sparks.companion").selected())
-	setup({ companion = { enabled = true, zodiac = "random" } })
-	eq(selected, sparks.status().companion)
-end)
-
-test("separate Neovim sessions avoid repeating the previous random zodiac", function()
-	local directory = vim.fn.tempname()
-	vim.fn.mkdir(directory, "p")
-	local command = {
-		vim.v.progpath,
-		"--headless",
-		"--clean",
-		"--cmd",
-		"let $XDG_STATE_HOME = " .. vim.fn.string(directory),
-		"-u",
-		"tests/minimal_init.lua",
-		"-c",
-		"lua io.stdout:write(require('sparks.zodiac').choose('random')); vim.cmd('qa!')",
-	}
-	local first = vim.fn.system(command)
-	eq(0, vim.v.shell_error)
-	local second = vim.fn.system(command)
-	eq(0, vim.v.shell_error)
-	local names = require("sparks.zodiac").names()
-	assert(vim.tbl_contains(names, first), "invalid first session choice: " .. first)
-	assert(vim.tbl_contains(names, second), "invalid second session choice: " .. second)
-	assert(first ~= second, "random zodiac repeated across consecutive sessions")
-end)
-
-test("fixed Chinese and English selections render the requested zodiac at its actual size", function()
-	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-	local zodiac = require("sparks.zodiac")
-	local choices = zodiac.names()
-	vim.list_extend(choices, { "龙", "牛" })
-	for _, value in ipairs(choices) do
-		setup({ companion = { enabled = true, zodiac = value } })
-		local companion = require("sparks.companion")
-		eq(zodiac.choose(value), companion.selected())
-		companion.activity(true)
-		local expected, width, height = zodiac.frame(companion.selected(), "idle")
-		local namespace = api.nvim_get_namespaces()["sparks.companion"]
-		assert(
-			vim.wait(200, function()
-				for _, win in ipairs(api.nvim_list_wins()) do
-					local buf = api.nvim_win_get_buf(win)
-					if #api.nvim_buf_get_extmarks(buf, namespace, 0, -1, {}) > 0 then
-						eq(expected, api.nvim_buf_get_lines(buf, 0, -1, false))
-						eq(width, api.nvim_win_get_width(win))
-						eq(height, api.nvim_win_get_height(win))
-						eq(math.max(0, api.nvim_win_get_width(0) - width - 12), api.nvim_win_get_config(win).col)
-						return true
-					end
-				end
-			end),
-			"selected zodiac did not render: " .. value
-		)
-		companion.close()
-	end
-	local previous = config.options
-	eq(false, pcall(setup, { companion = { zodiac = "unicorn" } }))
-	eq(previous, config.options)
-end)
-
-test("the companion command selects zodiac modes without replacing personal options", function()
-	setup({ triggers = { ["@"] = "nghuhu" } })
-	vim.cmd("SparksCompanion 龙")
-	eq("dragon", require("sparks.companion").selected())
-	eq("nghuhu", config.options.triggers["@"])
-	vim.cmd("SparksCompanion year")
-	eq(require("sparks.zodiac").choose("year"), require("sparks.companion").selected())
-	vim.cmd("SparksCompanion random")
-	eq(require("sparks.zodiac").choose("random"), require("sparks.companion").selected())
-	vim.cmd("SparksCompanion")
-	eq(false, config.options.companion.enabled)
-end)
-
-test("the left-shifted large companion stays inside a narrow split", function()
-	local origin = api.nvim_get_current_win()
-	api.nvim_buf_set_lines(0, 0, -1, false, { "" })
-	vim.cmd("vsplit")
-	local target = api.nvim_get_current_win()
-	local _, sprite_width = require("sparks.zodiac").frame("horse", "idle")
-	api.nvim_win_set_width(target, sprite_width + 3)
-	local ok, err = xpcall(function()
-		setup({ companion = { enabled = true, zodiac = "horse" } })
-		local namespace = api.nvim_get_namespaces()["sparks.companion"]
-		assert(
-			vim.wait(200, function()
-				for _, win in ipairs(api.nvim_list_wins()) do
-					if #api.nvim_buf_get_extmarks(api.nvim_win_get_buf(win), namespace, 0, -1, {}) > 0 then
-						local placement = api.nvim_win_get_config(win)
-						eq(target, placement.win)
-						eq(0, placement.col)
-						assert(placement.col + placement.width <= api.nvim_win_get_width(target))
-						assert(placement.row + placement.height <= api.nvim_win_get_height(target))
-						return true
-					end
-				end
-			end),
-			"large companion did not fit the narrow split"
-		)
-	end, debug.traceback)
-	require("sparks.companion").close()
-	if api.nvim_win_is_valid(target) then
-		api.nvim_win_close(target, true)
-	end
-	api.nvim_set_current_win(origin)
-	assert(ok, err)
 end)
 
 test("invalid scene references and non-finite budgets fail before replacing config", function()

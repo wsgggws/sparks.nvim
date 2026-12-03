@@ -1,11 +1,7 @@
 local failures = 0
--- Isolate the original particle regressions from the new independent features.
+-- Geometry-specific regressions opt out of text avoidance where needed.
 local function setup(options)
 	return require("sparks").setup(vim.tbl_deep_extend("force", {
-		companion = { enabled = false },
-		phrases = {},
-		combo = { meter = false },
-		feedback = { yank = false, paste = false, search = false, undo = false },
 		render = { avoid_text = false, prefer_whitespace = false },
 	}, options or {}))
 end
@@ -55,6 +51,47 @@ local function wait_for_overlay()
 	)
 	return find_sparks_window()
 end
+
+local function in_insert(callback)
+	local failure, called
+	_G.sparks_spec_insert = function()
+		called = true
+		eq("i", vim.api.nvim_get_mode().mode)
+		local ok, err = pcall(callback)
+		if not ok then
+			failure = err
+		end
+	end
+	local keys = "i<Cmd>lua sparks_spec_insert()<CR><Esc>"
+	vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), "xt", false)
+	_G.sparks_spec_insert = nil
+	assert(called, "insert callback did not run")
+	assert(not failure, failure)
+end
+
+test("default setup keeps avoidance and particles without removed feature modules or idle jobs", function()
+	local sparks = require("sparks")
+	sparks.setup()
+	local config = require("sparks.config")
+	for _, key in ipairs({ "feedback", "phrases", "phrase_cooldown", "companion" }) do
+		eq(nil, config.options[key])
+	end
+	eq(nil, config.options.combo.meter)
+	eq(nil, sparks.highlight)
+	eq(nil, vim.api.nvim_get_commands({}).SparksCompanion)
+	eq(0, sparks.status().jobs)
+	for _, flag in ipairs({ "avoid_text", "avoid_selection", "prefer_whitespace" }) do
+		eq(true, config.options.render[flag])
+	end
+	for _, name in ipairs({ "feedback", "companion", "zodiac", "zodiac_motion" }) do
+		eq(nil, package.loaded["sparks." .. name])
+		eq({}, vim.api.nvim_get_runtime_file("lua/sparks/" .. name .. ".lua", false))
+	end
+	for _, effect in ipairs({ "firework", "ripple", "orbit", "sakura", "constellation", "debris" }) do
+		eq(true, sparks.emit({ effect = effect, text = "玥", throttle = false }))
+	end
+	sparks.disable()
+end)
 
 test("emit rejects events while Sparks is disabled", function()
 	local sparks = require("sparks")
@@ -442,7 +479,7 @@ test("SparksToggle controls subsequent emissions", function()
 	eq(true, sparks.emit({ effect = "sparkle", force = true, throttle = false }))
 end)
 
-test("save integration emits feedback", function()
+test("save integration animates only while editing", function()
 	local sparks = require("sparks")
 	setup({
 		enabled = true,
@@ -450,38 +487,44 @@ test("save integration emits feedback", function()
 		integrations = { save = { enabled = true, effect = "sparkle" } },
 	})
 	vim.api.nvim_exec_autocmds("BufWritePost", { buffer = 0 })
-	assert(
-		vim.wait(100, function()
-			return find_sparks_window() ~= nil
-		end),
-		"save did not create feedback"
-	)
+	eq(0, sparks.status().jobs)
+	in_insert(function()
+		vim.api.nvim_exec_autocmds("BufWritePost", { buffer = 0 })
+		assert(
+			vim.wait(100, function()
+				return find_sparks_window() ~= nil
+			end),
+			"save did not create feedback"
+		)
+	end)
 end)
 
-test("clearing diagnostics emits feedback", function()
+test("clearing diagnostics animates only while editing", function()
 	local sparks = require("sparks")
 	setup({
 		enabled = true,
 		enable_sound = false,
 		integrations = { diagnostics_clear = { enabled = true, effect = "confetti" } },
 	})
-	local namespace = vim.api.nvim_create_namespace("sparks-test-diagnostics")
-	vim.diagnostic.set(
-		namespace,
-		0,
-		{ { lnum = 0, col = 0, message = "error", severity = vim.diagnostic.severity.ERROR } }
-	)
-	vim.wait(50)
-	vim.diagnostic.reset(namespace, 0)
-	assert(
-		vim.wait(150, function()
-			return find_sparks_window() ~= nil
-		end),
-		"diagnostics clear did not create feedback"
-	)
+	in_insert(function()
+		local namespace = vim.api.nvim_create_namespace("sparks-test-diagnostics")
+		vim.diagnostic.set(
+			namespace,
+			0,
+			{ { lnum = 0, col = 0, message = "error", severity = vim.diagnostic.severity.ERROR } }
+		)
+		vim.wait(50)
+		vim.diagnostic.reset(namespace, 0)
+		assert(
+			vim.wait(150, function()
+				return find_sparks_window() ~= nil
+			end),
+			"diagnostics clear did not create feedback"
+		)
+	end)
 end)
 
-test("test-success integration and preview command emit feedback", function()
+test("test-success integration respects edit mode while manual preview remains available", function()
 	local sparks = require("sparks")
 	setup({
 		enabled = true,
@@ -491,12 +534,16 @@ test("test-success integration and preview command emit feedback", function()
 		},
 	})
 	vim.api.nvim_exec_autocmds("User", { pattern = "SparksSpecPassed" })
-	assert(
-		vim.wait(100, function()
-			return find_sparks_window() ~= nil
-		end),
-		"test-success event did not create feedback"
-	)
+	eq(0, sparks.status().jobs)
+	in_insert(function()
+		vim.api.nvim_exec_autocmds("User", { pattern = "SparksSpecPassed" })
+		assert(
+			vim.wait(100, function()
+				return find_sparks_window() ~= nil
+			end),
+			"test-success event did not create feedback"
+		)
+	end)
 	vim.cmd("SparksPreview")
 	assert(
 		vim.wait(100, function()

@@ -23,9 +23,6 @@ function M.close()
 	if api.nvim_win_is_valid(current.origin) then
 		api.nvim_set_current_win(current.origin)
 	end
-	if current.original.companion.enabled then
-		require("sparks.companion").setup()
-	end
 end
 
 function M.open()
@@ -42,7 +39,6 @@ function M.open()
 	end
 	local sparks = require("sparks")
 	sparks.stop()
-	require("sparks.companion").close()
 	local original = vim.deepcopy(config.options)
 	local current = {
 		original = original,

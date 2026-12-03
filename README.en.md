@@ -7,9 +7,10 @@
 Physics-based typing feedback for Neovim. Particles can stay at the right edge or follow
 the cursor, inherit syntax colors, build combos, and celebrate editor events without blocking input.
 
-New effects, edit feedback, phrase scenes, companion, energy meter, and transparent
-avoidance are enabled out of the box. Each can be disabled explicitly. Placement
-still defaults to right-center; sound keeps its existing disabled default.
+Typing plays particle animations only in insert/replace mode; leaving editing stops
+those animations immediately. Text/selection avoidance is enabled by default. Placement
+remains right-center and sound defaults to off. Manual previews and public API calls
+can still play animations explicitly.
 
 [简体中文](README.md)
 
@@ -27,7 +28,7 @@ still defaults to right-center; sound keeps its existing disabled default.
 - Bounded particle count, adaptive overlay size, and a self-stopping render loop.
 - Optional cross-platform sound playback. Sound is disabled by default.
 - Signature fireworks, ripples, orbits, petals, text assembly, and deletion debris.
-- Interactive gallery, optional edit feedback, phrase scenes, project themes, and a companion.
+- Interactive gallery, manual scenes, project settings, and read-only showcases.
 
 ## Requirements
 
@@ -244,134 +245,58 @@ for compatibility.
 The personalized `yueyue`, `manman`, `nghuhu`, and `shenyiao` effects retain their
 glyphs and palettes even at high combo heat. Existing trigger mappings remain valid.
 
-## Advanced Feedback and Personal Scenes
+## Animation Enhancements and Manual Scenes
 
-These settings show new defaults and customization options; merge them into an existing configuration:
+Merge these settings into existing options while keeping your personal `triggers`:
 
 ```lua
 require("sparks").setup({
   position = "right-center", -- Cursor following remains opt-in
-  speed = 1, -- Overall speed, 0.1 to 5
+  speed = 1,
   render = {
+    transparent = true,
     fade = true,
     avoid_text = true,
     avoid_selection = true,
     prefer_whitespace = true,
   },
   performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
-  combo = { smooth = true, cooldown = 1800, meter = true },
-  feedback = { enabled = true, yank = true, paste = true, search = true, undo = true, duration = 300, max_cells = 2000 },
+  combo = { smooth = true, cooldown = 1800 },
   scenes = {
     personal = {
-      { effect = "constellation", text = "♥" },
+      { effect = "constellation", text = "SPARKS" },
       { delay = 1200, effect = "yueyue", intensity = 2 },
-      { delay = 500, effect = "heart" },
     },
   },
-  phrases = { ["hello stars"] = "personal" },
-  phrase_cooldown = 3000,
-  projects = { ["~/work/demo"] = { preset = "streamer", position = "bottom-right" } },
-  companion = { enabled = true, zodiac = "random", right_padding = 12 },
+  projects = { ["~/work/demo"] = { preset = "streamer" } },
 })
 ```
 
-All four `feedback` operations default to on. They observe existing commands without
-replacing mappings: yank fades, normal-mode `p/P` sweeps, undo/redo pulses, and landing
-on a single-line search match pulses. Custom operations can use byte-based ranges:
+Text/selection avoidance and nearby whitespace emission default to on. Color fading,
+smooth heat, milestone fireworks, shake, adaptive particle budgets, and elapsed-time
+physics remain available. `combo.cooldown` limits milestone fireworks.
 
-```lua
-require("sparks").highlight({
-  start = { 0, 0 }, -- Zero-based row and byte column
-  finish = { 0, 12 }, -- Exclusive end byte column
-  style = "pulse", -- fade, pulse, or sweep
-})
-```
+Play scenes explicitly with `:SparksScene personal` or `require("sparks").play("personal")`.
+Built-ins are `celebrate`, `love`, and `focus`. Scene delays are milliseconds after the
+previous step; a new scene replaces the old one. Leaving the window, disabling Sparks,
+or calling `setup()` cancels pending steps.
 
-Scene `delay` values are milliseconds after the preceding step. A new scene replaces
-the previous one. Built-ins are `celebrate`, `love`, and `focus`. Their default phrase
-triggers are `:spark:`, `:love:`, and `:zen:` respectively. Providing
-`phrases` replaces this default map; an empty map disables phrase triggers. Detection
-observes normal typing; it ignores existing file content, paste, and macros. Moving,
-deleting, or replacing text breaks the sequence. Leaving the window, disabling Sparks,
-or calling `setup()` cancels pending scene steps.
+Project overrides resolve at setup using the longest matching directory path. Call
+`setup()` again after changing directories. `status()` reports combo, heat, particle
+count, frame cost, quality, and active jobs for statuslines. Global/buffer switches
+(`vim.g.sparks_enabled`, `vim.b.sparks_enabled`) suppress even forced emissions.
 
-Project settings are resolved once at setup using the longest matching directory path;
-they override general options. Call `setup()` again after changing the working directory.
-`status()` reports combo, heat, particle count, smoothed frame cost, quality, and active
-jobs for statusline integrations. `combo.meter` enables an energy bar; milestone fireworks
-have a cooldown. `vim.g.sparks_enabled = false` and `vim.b.sparks_enabled = false` suppress
-global/buffer feedback, including forced events. `:SparksToggle` closes all animations.
-
-## Showcases and Companion
+## Showcases
 
 `:SparksShowcase stars`, `sand`, or `assemble` animates a disposable copy of visible
-code, capped at 1,200 characters. The source, registers, and undo history remain intact.
+code, capped at 1,200 characters. Source text, registers, and undo history stay intact.
 The showcase closes after four seconds or with `q`, `Esc`, or `Enter`.
-
-`:SparksCompanion` toggles a small companion. It animates only while typing in insert
-or replace mode and stays still in normal mode. It defaults to on and keeps a lightweight
-clock job alive. Text/selection avoidance and whitespace emission apply to transparent
-particle overlays. Color fading uses finite highlight levels with a glyph fallback in
-non-truecolor terminals; transparent themes use `Normal`'s background or a light/dark fallback.
-
-The companion includes twelve **printable ASCII** zodiac sprites, each with idle,
-typing, and success expressions; success jumps also require active typing. All animals share
-the same compact **24-column × 10-row** canvas, about 52% less area than 42×12.
-Larger animals have been redrawn to fit, including a tightly coiled airborne Chinese dragon. Smaller silhouettes
-are padded at the bottom right. Switching animals does not resize the dock, which avoids text
-and visual selections. Each animal has its
-own compact 9–10 line silhouette, including an ordinary horse, a single-eyed snake
-in profile with a coiled body, and a compact airborne Chinese dragon; see the
-[ASCII catalog](docs/companions.md). Its canvas has **12 English-character columns**
-of right padding within the active editing window, configurable with `right_padding`.
-Narrow windows reduce this padding to keep the sprite inside the window.
-
-Each animal has its own four-phase motion: rat tail swaying, ox chewing grass, tiger
-tail whipping, rabbit ear/nose twitching, dragon soaring above clouds with a rippling body/tail,
-snake flicking its tongue horizontally to the left only, horse stepping/mane movement,
-goat beard swaying, monkey scratching above its ears, rooster pecking, dog barking with
-an opening mouth and sound waves, and pig snorting. Snake eyes do not blink.
-Pausing input for about 0.9 seconds or leaving insert mode restores the still frame.
-Entering insert mode alone and test-success events do not start the animation.
-Set `companion.enabled = false` to hide it completely. Canvas dimensions use the
-same fixed 24×10 footprint for every species and pose, so movement never resizes the dock.
-
-```lua
-companion = { enabled = true, zodiac = "random", right_padding = 12 } -- Default: once per Neovim process
--- companion = { enabled = true, zodiac = "year" } -- Current local Gregorian year
--- companion = { enabled = true, zodiac = "dragon" } -- Fixed animal; Chinese names also work
-```
-
-Supported names, in cycle order: `rat` (鼠), `ox` (牛), `tiger` (虎), `rabbit` (兔),
-`dragon` (龙), `snake` (蛇), `horse` (马), `goat` (羊), `monkey` (猴), `rooster` (鸡),
-`dog` (狗), and `pig` (猪).
-
-Random selection stays fixed across setup, window changes, and companion toggles.
-The previous choice is stored in `stdpath("state")/sparks/companion-zodiac` so successive
-sessions avoid repeating it when state storage is writable. Read-only storage does
-not prevent startup. `year` follows the local Gregorian year and changes on January 1,
-not Lunar New Year: 2026 is horse, 2027 is goat. `status().companion` reports the selected animal.
-Try `:SparksCompanion dragon`, `:SparksCompanion 龙`, `:SparksCompanion year`, or
-`:SparksCompanion random` to switch immediately. Without arguments it still toggles visibility.
-
-## Disabling Features
-
-```lua
-opts = {
-  feedback = { enabled = false }, -- Or disable individual yank/paste/search/undo flags
-  phrases = {},
-  companion = { enabled = false },
-  combo = { meter = false },
-  integrations = {
-    save = { enabled = false },
-    diagnostics_clear = { enabled = false },
-    test_success = { enabled = false },
-  },
-  -- Keep your existing triggers here.
-}
-```
+The shared timer stops whenever no animations remain.
 
 ## Integrations
+
+Automatic save, diagnostics-clear, and test-success particles play only in
+insert/replace mode. Normal mode stays free of automatic animations.
 
 Save and diagnostics integrations work through Neovim autocmds. Test runners vary,
 so test success uses `User` events. To celebrate any runner, emit the configured
@@ -391,7 +316,6 @@ Runner integrations can fire that event after a successful result. They can also
 - `:SparksPreview` opens the interactive gallery.
 - `:SparksScene {name}` plays a named scene.
 - `:SparksShowcase [stars|sand|assemble]` starts a read-only showcase.
-- `:SparksCompanion` toggles the idle companion.
 - `:checkhealth sparks` checks compatibility, sound, colors, and render budget.
 
 See `:help sparks` for the complete reference.

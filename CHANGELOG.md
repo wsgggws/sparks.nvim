@@ -5,50 +5,29 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ## [Unreleased]
 
-### Zodiac companions
+### Changed
 
-- Companions now animate only during insert/replace input and stay still in
-  normal mode or after 900ms without input; success events alone do not animate them.
-- Ox chews grass, monkey scratches above its ears, and dog barks with mouth and
-  sound-wave poses. Snake keeps its head fixed and flicks its tongue left only.
-- A tightly coiled Chinese dragon soars above moving clouds with an undulating tail;
-  horse forelegs sit closer beneath the neck for a connected chest silhouette.
-- Companion position updates no longer pass the creation-only `noautocmd`
-  option to existing windows, fixing repeated redraws on Neovim 0.10.
-- All twelve species are redrawn to fit one compact 24x10 canvas, cutting its
-  area by about 52% from 42x12 without clipping the art.
-  Smaller silhouettes are padded at the bottom right so changing animals does
-  not resize the dock.
-- Redrawn as compact 9-10 line animal silhouettes and an ASCII catalog, with an
-  ordinary horse and a snake in single-eyed profile instead of a humanoid head.
-- Twelve species-specific four-phase gestures, including tongue flicking for the snake.
-  Animated canvases use all poses' bounds to avoid resizing and dock jitter.
-- Configurable right padding defaults to 12 English-character columns.
-- Refined rat, ox, tiger, and goat side profiles and an airborne Chinese dragon.
-
-- Twelve distinct printable-ASCII zodiac companions with idle, typing, and success poses.
-- Random selection once per Neovim process, with best-effort non-repetition across sessions;
-  Gregorian-year selection and fixed English/Chinese animal names are also supported.
-- A shared canvas dock and the selected zodiac in `status().companion`.
+- Automatic typing, deletion, and editor-integration particles play only in
+  insert/replace mode and close immediately on leaving edit mode.
+- Text/selection avoidance and nearby whitespace emission remain enabled by default.
+- Manual previews, scenes, showcases, and explicit `emit()` calls remain available.
 
 ### Added
 
-- New effects, edit feedback, built-in phrase scenes, companion, energy meter, transparent
-  avoidance, and editor integrations are enabled out of the box with explicit opt-outs.
 - Launch/burst fireworks, ripples, orbital stars, petals, Unicode text assembly, and deletion debris.
-- Interactive `:SparksPreview` gallery with preset/placement/speed tuning and copyable configuration.
-- Optional yank, paste, undo/redo, and search range feedback without remapping user keys.
-- Named scenes, normal-typing phrase triggers, project overrides, combo status and energy meter.
-- Read-only `stars`, `sand`, and `assemble` showcases and an optional idle companion.
-- Shared bounded animation scheduling, adaptive emission budgets, finite color fades, text/selection
-  avoidance, whitespace emission, and a frame-pipeline performance benchmark.
-- Feature regression tests covering frame rates, custom effects, all personalized mappings,
-  budgets, gallery cleanup, edit feedback, scenes, project settings, and read-only showcases.
+- Interactive `:SparksPreview` with preset/placement/speed tuning and copyable configuration.
+- Manual named scenes, project overrides, combo status, and read-only `stars`, `sand`, and `assemble` showcases.
+- Shared bounded scheduling, adaptive emission budgets, finite color fades, and a frame-pipeline benchmark.
+
+### Removed
+
+- Edit range feedback, phrase triggers, zodiac companions, and the energy bar,
+  including their implementation modules, commands, options, and `highlight()` API.
 
 ### Fixed
 
-- Animation physics and lifetimes no longer depend on display FPS; legacy custom updates use 30 Hz.
-- Combo heat cannot overwrite the personalized effects' palettes or glyphs.
+- Physics and lifetimes no longer depend on display FPS; legacy custom updates use 30 Hz.
+- Combo heat cannot overwrite personalized palettes or glyphs.
 - Disabled animations, replaced scenes, and closed previews cannot leave pending timers running.
 
 ## [1.0.0] - 2026-09-09

@@ -16,14 +16,14 @@ Use `SPARKS_BENCH_MAX_MS` to cap the admission total and `SPARKS_FRAME_MAX_MS` t
 p95 in milliseconds. Budgets should be calibrated on the same runner. The shared clock
 also exposes recent smoothed cost and adaptive quality through `require("sparks").status()`.
 
-Example local run on 2026-12-02, Neovim 0.12.6, macOS arm64:
+Example local run on 2026-12-03, Neovim 0.12.6, macOS arm64:
 
 | Scope | Result |
 | --- | ---: |
-| 1,000 admissions | 16.38 ms |
-| Frame p50 | 0.077 ms |
-| Frame p95 | 0.239 ms |
-| Frame max | 0.428 ms |
+| 1,000 admissions | 17.35 ms |
+| Frame p50 | 0.075 ms |
+| Frame p95 | 0.275 ms |
+| Frame max | 0.545 ms |
 
 This is a smoke measurement, not a cross-machine performance guarantee. A headless
 Neovim frame measures API submission; terminal redraw performance needs an attached UI.

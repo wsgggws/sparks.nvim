@@ -7,8 +7,8 @@
 基于物理粒子的 Neovim 输入反馈插件。动画可以固定在右侧或跟随真实光标，继承当前
 语法颜色，支持 Combo、编辑器事件反馈和用户自定义特效，同时不会阻塞输入。
 
-默认开启新动画、编辑反馈、短语彩蛋、小精灵、能量条和透明避让，安装后即可体验。
-每项都可显式关闭；默认位置仍为右中，声音沿用默认关闭。
+输入时播放粒子动画，退出插入／替换模式后立即关闭自动动画。正文与选区避让默认开启，
+默认位置为右中，声音默认关闭。手动预览和公共接口仍可主动播放动画。
 
 [English](README.en.md)
 
@@ -25,7 +25,7 @@
 - Treesitter 智能着色、Combo 热度、屏幕震动和跨平台可选音效。
 - 自适应窗口尺寸、粒子数量上限和自动停止的渲染循环。
 - 烟花、涟漪、星轨、樱花、聚字与删除碎屑，以及可交互的效果画廊。
-- 可选的复制、粘贴、撤销和搜索反馈，短语彩蛋、项目主题与待机小精灵。
+- 交互效果画廊、手动场景、项目配置与只读展示动画。
 
 ## 要求与安装
 
@@ -235,153 +235,58 @@ require("sparks").register_effect("comet", {
 `shenyiao` 仍然可用，以保证旧配置和彩蛋兼容。
 这四种效果的字符和配色不会被 Combo 热度覆盖，原有 `triggers` 可直接继续使用。
 
-## 进阶配置与个人场景
+## 动画增强与手动场景
 
-以下展示新功能的默认值和自定义方式，可合并到已有 `opts`，无需删除原来的私人映射。
+以下配置可合并到已有 `opts`，保留原来的私人 `triggers`：
 
 ```lua
 require("sparks").setup({
-  position = "right-center", -- 跟随光标仍需显式设置为 cursor
-  speed = 1, -- 0.1 到 5，整体动画速度，默认 1
+  position = "right-center", -- 跟随光标设置为 cursor
+  speed = 1,
   render = {
-    fade = true, -- 颜色渐隐；非真彩色终端保留字符退化方案
-    avoid_text = true, -- 透明浮窗中避开正文的非空字符
-    avoid_selection = true, -- 透明浮窗中保护可见选区
-    prefer_whitespace = true, -- 透明浮窗优先从邻近空白处发射
+    transparent = true,
+    fade = true,
+    avoid_text = true,
+    avoid_selection = true,
+    prefer_whitespace = true,
   },
-  performance = {
-    adaptive = true,
-    frame_budget_ms = 8, -- 整个动画时钟的平均处理预算
-    min_quality = 0.25, -- 超预算时减少新发射数量，恢复后渐增
-  },
-  combo = { smooth = true, cooldown = 1800, meter = true },
-  feedback = {
-    enabled = true,
-    yank = true,
-    paste = true,
-    search = true,
-    undo = true,
-    duration = 300,
-    max_cells = 2000,
-  },
+  performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
+  combo = { smooth = true, cooldown = 1800 },
   scenes = {
-    my_easter_egg = {
+    personal = {
       { effect = "constellation", text = "玥" },
       { delay = 1200, effect = "yueyue", intensity = 2 },
-      { delay = 500, effect = "heart" },
     },
   },
-  phrases = { ["想你了"] = "my_easter_egg" },
-  phrase_cooldown = 3000,
-  projects = {
-    ["~/work/demo"] = { preset = "streamer", position = "bottom-right" },
-  },
-  companion = { enabled = true, zodiac = "random", right_padding = 12 },
+  projects = { ["~/work/demo"] = { preset = "streamer" } },
 })
 ```
 
-`feedback` 四项默认都开启；复制淡出、粘贴扫光、搜索脉冲和撤销脉冲不覆盖用户的按键映射。
-粘贴反馈观察普通模式的 `p/P`，撤销反馈观察 undo tree，搜索反馈针对光标落到的单行匹配。
-其他插件或自定义粘贴命令可主动调用 `highlight()`：
+正文、选区避让与邻近空白发射默认开启，减少动画遮挡输入内容。颜色渐隐、平滑热度、里程碑烟花、
+震动、自适应粒子预算和按时间更新的物理效果继续保留；`combo.cooldown` 控制里程碑烟花间隔。
 
-```lua
-require("sparks").highlight({
-  start = { 0, 0 }, -- 0 起始行号、字节列
-  finish = { 0, 12 }, -- 结束字节列不包含在范围内
-  style = "pulse", -- fade、pulse 或 sweep
-})
-```
-
-场景按顺序播放，`delay` 是距离前一步的毫秒数；新场景替换旧场景。
-内置 `celebrate`、`love`、`focus`，可通过 `:SparksScene celebrate` 播放。
-默认输入 `:spark:`、`:love:`、`:zen:` 分别触发这三个场景。配置 `phrases` 会替换默认短语表，
-配置为空表 `{}` 则关闭所有短语彩蛋。
-短语只观察正常输入，不读取已有文件内容；移动光标、删除或替换会中断短语匹配，粘贴和宏不触发。
+场景通过 `:SparksScene personal` 或 `require("sparks").play("personal")` 手动播放。
+内置 `celebrate`、`love`、`focus`；`delay` 是距离前一步的毫秒数，新场景替换旧场景。
 切换窗口、禁用或重新 `setup()` 会取消未播放的步骤。
-`projects` 在 `setup()` 时按当前工作目录选择最长匹配路径，项目配置优先；切换工作目录后需重新调用 `setup()`。
+`projects` 在 `setup()` 时选择当前目录的最长匹配路径，切换目录后需重新调用 `setup()`。
 
-`require("sparks").status()` 返回 Combo、热度、粒子数量、帧耗时、质量和活动任务数，
-可供 lualine 等状态栏读取。`combo.meter` 打开小能量条；里程碑烟花有冷却期。
-设置 `vim.g.sparks_enabled = false` 或 `vim.b.sparks_enabled = false` 可全局或按 buffer 暂停反馈，
+`require("sparks").status()` 返回 Combo、热度、粒子数量、帧耗时、质量和活动任务数，可供状态栏读取。
+设置 `vim.g.sparks_enabled = false` 或 `vim.b.sparks_enabled = false` 可全局或按 buffer 暂停动画；
 `force = true` 也不会绕过这两个开关。`:SparksToggle` 会立即关闭全部动画。
 
-## 展示模式与小精灵
+## 展示模式
 
 - `:SparksShowcase stars`：可见代码的星河散动。
 - `:SparksShowcase sand`：字符像沙粒落下。
 - `:SparksShowcase assemble`：字符散开后重新聚合。
-- `:SparksCompanion`：切换右下角小精灵，仅在插入模式输入时播放动作，普通模式静止。
 
 展示模式只绘制可见内容的临时副本，最多 1200 个字符，不改原文件、寄存器和撤销历史。
-4 秒后自动结束，也可用 `q`、`Esc` 或 `Enter` 退出。小精灵默认开启，会保留一个低工作量的时钟任务。
-
-小精灵有 12 套纯 ASCII 生肖造型，每套都有静止、输入活跃和成功表情；成功跳跃也只在正在输入时播放。
-每个生肖使用独立的约 9～10 行紧凑轮廓，马是没有装备的普通马，蛇是单眼侧视的扁长尖头与盘绕蛇身，
-龙采用腾空的中国长龙，可查看[完整 ASCII 图鉴](docs/companions.md)。
-十二生肖统一使用 **24 列 × 10 行**画布，兼顾占用空间与辨识度，比原来的 42×12 减少约 52% 的面积。
-较大的动物已实际重绘缩小，龙改为紧凑盘曲的腾空造型。较小的造型用空白补齐，靠右、靠下对齐。
-切换生肖也不会改变浮窗尺寸，绘制仍然只有 ASCII 笔画。
-生肖画布默认距离当前编辑窗口右边缘 **12 个英文字符宽（12 列）**，由 `right_padding` 配置。
-它会寻找空白位置以保护正文和选区；窄窗口空间不足时缩小留白，避免越界。
-
-| 生肖 | 专属循环动作 | 生肖 | 专属循环动作 |
-| --- | --- | --- | --- |
-| 鼠 | 细长尾巴摆动 | 马 | 踏步、抬蹄和鬃毛摆动 |
-| 牛 | 下颌咀嚼、草叶缩短 | 羊 | 抖动胡须 |
-| 虎 | 带环纹的长尾甩动 | 猴 | 抬手到耳朵上方挠头 |
-| 兔 | 折耳、动鼻子 | 鸡 | 低头啄食 |
-| 龙 | 云上腾空、身尾起伏、龙须摆动 | 狗 | 张嘴吠叫、声波扩散 |
-| 蛇 | 固定朝左、水平吐信，眼睛不眨动 | 猪 | 鼻孔收缩、喷出鼻息 |
-
-动作使用四相位循环，只有插入/替换模式输入时播放；停止输入约 0.9 秒或退出插入模式后回到静止帧。
-仅进入插入模式、普通模式操作或测试成功事件都不会单独启动小精灵动画。用 `companion.enabled = false`
-完全隐藏小精灵，不影响其它特效。全部生肖与动作都保持在固定的 24×10 画布内，
-尾巴、耳朵等部位运动时不会引起浮窗尺寸和停靠位置抖动。
-
-```lua
-companion = { enabled = true, zodiac = "random", right_padding = 12 } -- 默认：每次启动随机选择
--- companion = { enabled = true, zodiac = "year" } -- 按本地当前公历年份
--- companion = { enabled = true, zodiac = "dragon" } -- 固定为龙，也可以写 "龙"
-```
-
-| 生肖 | 配置值 | 生肖 | 配置值 |
-| --- | --- | --- | --- |
-| 鼠 | `rat` / `鼠` | 马 | `horse` / `马` |
-| 牛 | `ox` / `牛` | 羊 | `goat` / `羊` |
-| 虎 | `tiger` / `虎` | 猴 | `monkey` / `猴` |
-| 兔 | `rabbit` / `兔` | 鸡 | `rooster` / `鸡` |
-| 龙 | `dragon` / `龙` | 狗 | `dog` / `狗` |
-| 蛇 | `snake` / `蛇` | 猪 | `pig` / `猪` |
-
-随机模式在同一个 Neovim 进程内保持不变，重设配置、切换窗口和开关小精灵都不会重新抽取。
-插件在 `stdpath("state")/sparks/companion-zodiac` 只保存上次抽到的名称，尽量避免连续两次启动重复；
-状态目录不可写时仍可正常随机选择。`year` 使用本地公历年份，元旦切换，而非农历春节：
-例如 2026 为马、2027 为羊。`require("sparks").status().companion` 可查看当前生肖。
-也可以不重启直接体验：`:SparksCompanion dragon`、`:SparksCompanion 龙`、
-`:SparksCompanion year` 或 `:SparksCompanion random`；不带参数时仍是开关。
-
-## 按需关闭
-
-不需要某项功能时可显式关闭，例如：
-
-```lua
-opts = {
-  feedback = { enabled = false }, -- 或只关闭 yank/paste/search/undo 中的一项
-  phrases = {},
-  companion = { enabled = false },
-  combo = { meter = false },
-  integrations = {
-    save = { enabled = false },
-    diagnostics_clear = { enabled = false },
-    test_success = { enabled = false },
-  },
-  -- 你原有的 triggers 继续保留在这里
-}
-```
+4 秒后自动结束，也可用 `q`、`Esc` 或 `Enter` 退出。没有活动动画时，时钟自动停止。
 
 ## 编辑器集成
 
-保存和 diagnostics 清零集成由 Neovim autocmd 驱动。不同测试工具的接口并不统一，
+保存、diagnostics 清零和测试成功集成继续保留，但只在插入／替换模式显示粒子动画，普通模式不自动播放。
+保存和 diagnostics 清零由 Neovim autocmd 驱动。不同测试工具的接口并不统一，
 因此测试成功集成使用 `User` 事件：
 
 ```lua
@@ -398,7 +303,6 @@ vim.api.nvim_exec_autocmds("User", { pattern = "SparksTestSuccess" })
 - `:SparksPreview`：打开效果画廊并复制配置。
 - `:SparksScene {name}`：播放内置或自定义场景。
 - `:SparksShowcase [stars|sand|assemble]`：独立只读展示。
-- `:SparksCompanion`：切换待机小精灵。
 - `:checkhealth sparks`：检查版本、声音驱动、着色能力和渲染预算。
 
 完整帮助见 `:help sparks`。

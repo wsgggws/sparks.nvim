@@ -76,6 +76,9 @@ local function advance()
 		elseif previous.kind == "vault" and not config.options.wukong.reduced_motion then
 			settle = { started = uv.now(), duration = 240, kind = "sheathe" }
 			current_action = "sheathe"
+		elseif previous.kind == "twirl" and not config.options.wukong.reduced_motion then
+			settle = { started = uv.now(), duration = 260, kind = "embrace" }
+			current_action = "embrace"
 		end
 	end
 end
@@ -128,7 +131,9 @@ function M.refresh()
 	local phase = tween and math.floor(now / (kind == "word" and 50 or 70)) or 0
 	local sequence = tween or settle
 	local phases = art.phases(kind)
-	if sequence and phases then
+	if tween and kind == "twirl" then
+		phase = math.floor((now - tween.started) / 80) % phases
+	elseif sequence and phases then
 		phase = math.min(phases - 1, math.floor((now - sequence.started) / sequence.duration * phases))
 	end
 	local lines = art.frame(kind, phase, config.options.wukong.reduced_motion, tween and tween.direction or 0)
@@ -211,6 +216,7 @@ local known = {
 	sweep = true,
 	reverse = true,
 	stow = true,
+	twirl = true,
 }
 
 function M.action(event)
@@ -243,9 +249,15 @@ function M.action(event)
 	if kind == "vault" and not skills.staff then
 		kind = motion
 	end
-	local key = (
-		{ search = "eyes", staff = "word", vault = motion, sweep = "staff", reverse = "staff", stow = "staff" }
-	)[kind] or kind
+	local key = ({
+		search = "eyes",
+		staff = "word",
+		vault = motion,
+		sweep = "staff",
+		reverse = "staff",
+		stow = "staff",
+		twirl = "staff",
+	})[kind] or kind
 	if not skills[key] or (kind == "staff" and not skills.staff) then
 		if dir ~= 0 and skills.climb then
 			kind = "climb"
@@ -284,9 +296,10 @@ function M.action(event)
 			cloud = 320,
 			search = 220,
 			vault = 360,
-			sweep = 280,
+			sweep = 420,
 			reverse = 280,
 			stow = 720,
+			twirl = 320 * math.max(1, math.min(5, math.floor(count))),
 		})[kind]
 	tween =
 		{ win = win, from = from, target = target, kind = kind, direction = dir, started = now, duration = duration }

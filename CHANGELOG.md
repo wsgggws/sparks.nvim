@@ -7,6 +7,8 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Changed
 
+- The dd gesture now raises the staff and strikes down into a triangular
+  ground trail and dust, replacing the horizontal sweep.
 - Automatic typing, deletion, and editor-integration particles play only in
   insert/replace mode and close immediately on leaving edit mode.
 - Text/selection avoidance and nearby whitespace emission remain enabled by default.
@@ -14,6 +16,9 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Added
 
+- Completed yy-style line yanks twirl the staff and finish with a chest-level
+  embrace. Counted yanks keep spinning for up to five revolutions, with native
+  yank counts/registers unchanged and no copied text retained by the observer.
 - Counted-motion pole vaults with ear-stowing landings, successful dd sweeps
   and u reverse spins, plus needle-stowing and clapping after saving the
   active file. The default-on skills.staff switch controls staff gestures.

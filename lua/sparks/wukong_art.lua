@@ -2,8 +2,19 @@
 -- All poses share a body anchor; only effects extend into the space on its left.
 local M = { body_width = 7, height = 6 }
 local idle = { [[  .===.]], [[ / o @)]], [[( _   /]], [[   `-\|]], [[    /|o]], [[     /|]] }
-local widths = { search = 11, cloud = 10, staff = 10, vault = 11, sweep = 11, reverse = 11, stow = 11, sheathe = 11 }
-local sequences = { cloud = 4, vault = 4, sweep = 4, reverse = 4, stow = 8, sheathe = 3 }
+local widths = {
+	search = 11,
+	cloud = 10,
+	staff = 10,
+	vault = 11,
+	sweep = 11,
+	reverse = 11,
+	stow = 11,
+	sheathe = 11,
+	twirl = 11,
+	embrace = 11,
+}
+local sequences = { cloud = 4, vault = 4, sweep = 6, reverse = 4, stow = 8, sheathe = 3, twirl = 4 }
 -- Lower-body poses are right-aligned with the face. Rods extend to the left.
 local staff_poses = {
 	vault = {
@@ -13,16 +24,24 @@ local staff_poses = {
 		{ [[      `-\o|]], [[   ====(_o)]], [[       _/|]] },
 	},
 	sweep = {
-		{ [[       /o|]], [[      /|o]], [[     /  /|]] },
-		{ [[      `-\|]], [[===----/|o]], [[        /|]] },
-		{ [[ .----\o|]], [[======-/|o]], [[        /|]] },
-		{ [[      `-\|]], [[   `---/|o]], [[        /|]] },
+		{ [[   \   /o|]], [[    \  /|o]], [[        /|]] },
+		{ [[    ___/o|]], [[======-/|o]], [[        /|]] },
+		{ [[      /_o|]], [[   ./// /|o]], [[_/////__/| ]] },
+		{ [[   .' /_o|]], [[ .:///. /|o]], [[_/////__/| ]] },
+		{ [[      `-\|]], [[ .  :  /|o]], [[__.'___ /|]] },
+		{ [[      `-\|]], [[       /|o]], [[        /|]] },
 	},
 	reverse = {
 		{ [[      `-\|]], [[   .---/|o]], [[        /|]] },
 		{ [[      \ o|]], [[       \|o]], [[        \|]] },
 		{ [[      `-\|]], [[<======/|o]], [[        /|]] },
 		{ [[       /o|]], [[      /|o]], [[     /  /|]] },
+	},
+	twirl = {
+		{ [[      `-\|]], [[===--o--/|o]], [[        /|]] },
+		{ [[   .\ _/o|]], [[     \o/|o]], [[      \ /|]] },
+		{ [[      |/o|]], [[      o/|o]], [[      | /|]] },
+		{ [[       /o|]], [[      o/|o]], [[   ./   /|]] },
 	},
 }
 
@@ -35,6 +54,9 @@ function M.phases(kind)
 end
 
 function M.color(kind, row)
+	if kind == "sweep" and row == 6 then
+		return "SparksWukongGold"
+	end
 	if kind == "search" and row == 2 then
 		return "SparksWukongEyes"
 	end
@@ -74,7 +96,9 @@ function M.frame(kind, phase, reduced, direction)
 	local function align(text)
 		return string.rep(" ", width - #text) .. text
 	end
-	if staff_poses[kind] then
+	if kind == "embrace" or (kind == "twirl" and reduced) then
+		lines[4], lines[5], lines[6] = align([[     .--\|]]), [[====o==o=||]], align([[       / |]])
+	elseif staff_poses[kind] then
 		for index, line in ipairs(staff_poses[kind][phase + 1]) do
 			lines[index + 3] = align(line)
 		end

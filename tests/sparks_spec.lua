@@ -631,6 +631,23 @@ test("counted native movement launches a staff vault through the public interfac
 	assert(ok, "5j did not produce a staff vault with its native movement intact")
 end)
 
+test("yy starts a staff twirl without adding edits or moving Wukong", function()
+	local api, sparks = vim.api, require("sparks")
+	setup({ wukong = { enabled = true, rest = { enabled = false } }, show_on_insert = false })
+	api.nvim_buf_set_lines(0, 0, -1, false, { "yank this line", "keep this line" })
+	api.nvim_win_set_cursor(0, { 1, 0 })
+	local before, tick = api.nvim_buf_get_lines(0, 0, -1, false), api.nvim_buf_get_changedtick(0)
+	local position = sparks.status().wukong.position
+	api.nvim_feedkeys("yy", "xt", false)
+	require("sparks.wukong_actions").flush()
+	local state = sparks.status().wukong
+	local ok = state.action == "twirl" and state.target == position and api.nvim_buf_get_changedtick(0) == tick
+	eq(before, api.nvim_buf_get_lines(0, 0, -1, false))
+	eq("yank this line\n", vim.fn.getreg('"'))
+	sparks.disable()
+	assert(ok, "yy did not twirl the staff with native yank behavior intact")
+end)
+
 if failures > 0 then
 	error(string.format("%d of %d tests failed", failures, tests))
 end

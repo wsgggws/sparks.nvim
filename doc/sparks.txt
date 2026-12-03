@@ -459,7 +459,9 @@ Supported motions:
     0/^/$                     staff-assisted line start up; line end down
     counted h/j/k/l, words     extend staff, vault, shrink it into the ear
     counted gj/gk, arrows     same directional vault; one gesture per command
-    dd (including 2dd/d2d)     sweep left after a successful line deletion
+    dd (including 2dd/d2d)     strike down; triangular ground trail and dust
+    yy                        twirl once, then hold the staff across the chest
+    3yy/5yy/y2y               keep twirling before the same embracing finish
     u                         reverse-spin after a successful undo
     successful current save   shrink to a needle, tuck into the ear, then clap
     gg/G                      cloud to top/bottom (counts: line proportion)
@@ -474,7 +476,13 @@ takes 320ms, followed by a 100ms top grab or landing crouch.
 Staff gestures use skills.staff (default true) and at most 11x6 cells. The
 0/^/$ gestures also use skills.word. Disabling staff restores ordinary counted
 climbing. Counted gg/G keep their cloud gesture. Vaults take 360ms plus a
-240ms ear-stowing finish; sweeps/reverse spins take 280ms, saving takes 720ms.
+240ms ear-stowing finish; downward strikes take 420ms, reverse spins 280ms,
+saving 720ms. The "sweep" API action now draws the downward ground strike.
+Line-yank twirls take 320ms per revolution, at most five revolutions, then a
+260ms static embrace. The yank itself keeps its native count and register.
+Only completed yy-style line yanks play this gesture, including register
+prefixes and counts before/between y keys. Other yanks and canceled operators
+stay quiet. New actions replace it; insert mode hides it; no idle loop remains.
 Undo/deletion gestures require a real change. Canceled operators and undo
 without history stay quiet. Saving requires a successful whole-buffer write
 of the active buffer's own file (:w, :update, :saveas). Failed/background
@@ -523,9 +531,10 @@ code, a notification is used. Sound and screen shake are not added.
 
 wukong_action(kind)                                *sparks.wukong_action()*
     Explicitly play "climb", "word", "staff", "cloud", "search", "vault",
-    "sweep", "reverse", or "stow" in normal mode. Returns true, or false
+    "sweep", "reverse", "stow", or "twirl" in normal mode. Returns true, or false
     and inactive/skill_disabled/unknown_action.
     Optional table: {kind=..., direction=-1|0|1, count=1, target=0..1}.
+    For "twirl", count controls revolutions, capped at five for the animation.
     Invalid numeric values return invalid_action. Normal input needs no API call.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

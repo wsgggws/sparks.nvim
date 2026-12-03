@@ -515,6 +515,8 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 		"reverse",
 		"stow",
 		"sheathe",
+		"twirl",
+		"embrace",
 	}) do
 		for phase = 0, (art.phases(kind) or 4) - 1 do
 			local lines = art.frame(kind, phase, false)
@@ -530,7 +532,7 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 	local actor = require("sparks.wukong")
 	actor.refresh()
 	local base = assert(state().surfaces.actor).col + crown - 1
-	for _, kind in ipairs({ "search", "cloud", "staff", "vault", "sweep", "reverse", "stow" }) do
+	for _, kind in ipairs({ "search", "cloud", "staff", "vault", "sweep", "reverse", "stow", "twirl" }) do
 		assert(sparks.wukong_action(kind))
 		actor.refresh()
 		local lines = art.frame(kind, 0)
@@ -679,7 +681,81 @@ test("staff is enabled by default, can be disabled, and reduced motion settles w
 	end
 end)
 
-test("a real terminal displays search, vault, sweep, reverse and saving sequences", function()
+test("yy spins once, then embraces the staff without changing text, undo or height", function()
+	local text, tick = api.nvim_buf_get_lines(0, 0, -1, false), api.nvim_buf_get_changedtick(0)
+	local undo, cursor, position = vim.fn.undotree().seq_cur, api.nvim_win_get_cursor(0), state().position
+	keys('"ayy')
+	eq("twirl", state().action)
+	eq(text[50] .. "\n", vim.fn.getreg("a"))
+	eq("V", vim.fn.getregtype("a"))
+	eq(text, api.nvim_buf_get_lines(0, 0, -1, false))
+	eq(tick, api.nvim_buf_get_changedtick(0))
+	eq(undo, vim.fn.undotree().seq_cur)
+	eq(cursor, api.nvim_win_get_cursor(0))
+	eq(position, state().target)
+	assert(
+		vim.wait(600, function()
+			return state().action == "embrace"
+		end),
+		"yy did not end holding the staff"
+	)
+	assert(vim.wait(500, function()
+		return state().action == "idle" and clock.stats().jobs == 0
+	end))
+end)
+
+test("counted yy twirls for several revolutions, with a bounded duration and an interruptible finish", function()
+	keys("3yy")
+	eq("twirl", state().action)
+	eq(3, #vim.fn.getreg('"', 1, true))
+	vim.wait(450)
+	eq("twirl", state().action)
+	assert(vim.wait(1200, function()
+		return state().action == "embrace"
+	end))
+	assert(vim.wait(500, function()
+		return state().action == "idle"
+	end))
+	assert(sparks.wukong_action({ kind = "twirl", count = 1000000 }))
+	assert(
+		vim.wait(2200, function()
+			return state().action == "idle" and clock.stats().jobs == 0
+		end),
+		"large count left the staff spinning"
+	)
+	keys("y2y")
+	eq("twirl", state().action)
+	eq(2, #vim.fn.getreg('"', 1, true))
+	keys("j")
+	eq("climb", state().action)
+end)
+
+test("canceled and other yanks, macros and independent commands do not start a staff twirl", function()
+	keys("y<Esc>")
+	eq("idle", state().action)
+	keys("yw")
+	eq("idle", state().action)
+	keys("y0")
+	eq(false, require("sparks.wukong_actions").busy())
+	vim.cmd("normal! yy")
+	require("sparks.wukong_actions").flush()
+	eq("idle", state().action)
+	local register = vim.fn.getreg("q")
+	vim.fn.setreg("q", "yy")
+	keys("@q<Esc>")
+	vim.fn.setreg("q", register)
+	eq("idle", state().action)
+	sparks.setup({ wukong = { skills = { staff = false }, rest = { enabled = false } } })
+	keys("yy")
+	eq("idle", state().action)
+	sparks.setup({ wukong = { reduced_motion = true, rest = { enabled = false } } })
+	keys("3yy")
+	assert(vim.wait(200, function()
+		return state().action == "idle" and clock.stats().jobs == 0
+	end))
+end)
+
+test("a real terminal displays search, vault, downward strike, twirl, reverse and saving sequences", function()
 	local path = vim.fn.tempname()
 	local buf = api.nvim_create_buf(false, true)
 	local win = api.nvim_open_win(buf, true, {
@@ -743,9 +819,9 @@ test("a real terminal displays search, vault, sweep, reverse and saving sequence
 		api.nvim_chan_send(job, "dd")
 		assert(
 			vim.wait(500, function()
-				return screen():find("===----/|o", 1, true)
+				return screen():find("_/////", 1, true)
 			end),
-			"terminal missed the sweep"
+			"terminal missed the triangular ground strike"
 		)
 		api.nvim_chan_send(job, "u")
 		assert(
@@ -753,6 +829,26 @@ test("a real terminal displays search, vault, sweep, reverse and saving sequence
 				return screen():find(".---/|o", 1, true)
 			end),
 			"terminal missed the reverse spin"
+		)
+		api.nvim_chan_send(job, "3yy")
+		assert(
+			vim.wait(500, function()
+				return screen():find("===--o--/|o", 1, true)
+			end),
+			"terminal missed the staff twirl"
+		)
+		vim.wait(400)
+		assert(
+			vim.wait(350, function()
+				return screen():find("===--o--/|o", 1, true)
+			end),
+			"counted yank did not keep spinning"
+		)
+		assert(
+			vim.wait(1200, function()
+				return screen():find("====o==o=||", 1, true)
+			end),
+			"terminal missed the embraced staff"
 		)
 		api.nvim_chan_send(job, ":silent write! " .. vim.fn.fnameescape(path) .. "\r")
 		assert(

@@ -305,7 +305,9 @@ The whole actor stays at least three rows from both editing-area edges; windows 
 | `w/e/W/E`; `b/B/ge/gE` | Faster downward/upward climbing |
 | `0/^/$` | Staff-assisted climb: up at line start/first nonblank, down at line end |
 | Counted basic/word motions such as `5j`, `10k`, `2w` | Extend the staff, pole-vault, then shrink it into the ear |
-| `dd`, `2dd` | Sweep the staff left after a successful deletion |
+| `dd`, `2dd` | Raise the staff, strike diagonally down, then scatter a triangular ground trail and dust |
+| `yy` | Twirl the staff once, then hold it across the chest |
+| Counted line yanks such as `3yy`, `5yy` | Keep twirling, then embrace the staff; visuals cap at five revolutions without limiting the yank |
 | `u` | Reverse the staff spin after a successful undo, without changing tree height |
 | Successful save of the current file | Shrink the staff into a needle, tuck it into the ear, then clap |
 | `gg/G` | Cloud to the top/bottom; explicit line counts land proportionally |
@@ -324,6 +326,8 @@ Staff sequences occupy at most 11×6 cells and keep the same body anchor and mar
 Saving plays a gesture only for a successful write of the active buffer's own file;
 insert-mode saves, background writes and failures neither play nor queue it.
 Counted `gg/G` retain their cloud gesture. Canceled or ineffective edits do not wave the staff.
+Each twirl lasts about 320ms, followed by a 260ms embrace. New actions replace
+the sequence; insert mode retracts it, and macros stay quiet.
 Synchronous motions inside user Lua/`<Cmd>` mappings are supported. Canceling or failing
 a search returns to the idle grip; query entry never moves or flashes the actor.
 

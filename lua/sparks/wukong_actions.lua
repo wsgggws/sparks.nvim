@@ -4,7 +4,7 @@ local api = vim.api
 local namespace = api.nvim_create_namespace("sparks.wukong.keys")
 local pending, prefix, digits, skip, search, search_origin, notify, on_input
 local mapped_input = false
-local deletion
+local operator
 local generation, queued = 0, false
 
 local function capture()
@@ -19,7 +19,7 @@ local function capture()
 end
 
 function M.busy()
-	return prefix ~= "" or digits ~= "" or skip or search ~= nil or deletion ~= nil
+	return prefix ~= "" or digits ~= "" or skip or search ~= nil or operator ~= nil
 end
 
 function M.searching()
@@ -37,6 +37,9 @@ function M.flush()
 		return
 	end
 	if (event.kind == "sweep" or event.kind == "reverse") and before.tick == after.tick then
+		return
+	end
+	if event.kind == "twirl" and not event.confirmed then
 		return
 	end
 	if event.kind == "search" and before.row == after.row and before.col == after.col then
@@ -119,28 +122,34 @@ local function key(raw, typed)
 			end
 		end
 	end
-	if typed == "" and not mapped_input and not deletion and prefix == "" and digits == "" and not skip then
+	if typed == "" and not mapped_input and not operator and prefix == "" and digits == "" and not skip then
 		return
 	end
 	on_input()
 	local mode = api.nvim_get_mode().mode
 	if vim.fn.reg_executing() ~= "" or vim.fn.reg_recording() ~= "" then
-		deletion = nil
+		operator = nil
 		pending, prefix, digits, skip = nil, "", "", false
 		return
 	end
 	local key = vim.fn.keytrans(raw)
-	if deletion and mode:sub(1, 2) == "no" then
-		if key == "d" and vim.v.operator == "d" then
-			pending = { kind = "sweep", direction = 0, count = 1, before = deletion }
+	if operator and mode:sub(1, 2) == "no" then
+		if key == operator.key and vim.v.operator == operator.key then
+			pending = {
+				kind = key == "d" and "sweep" or "twirl",
+				direction = 0,
+				count = operator.count * (tonumber(operator.inner) or 1),
+				before = operator.before,
+			}
 			defer()
-		elseif key:match("^%d$") then
-			return -- d2d is one completed linewise deletion, just like 2dd.
+		elseif key:match("^%d$") and (key ~= "0" or operator.inner ~= "") then
+			operator.inner = (operator.inner .. key):sub(-6)
+			return -- d2d/y2y are single linewise commands, like 2dd/2yy.
 		end
-		deletion = nil
+		operator = nil
 		return
 	end
-	deletion = nil
+	operator = nil
 	if mode ~= "n" then
 		pending, prefix, digits, skip = nil, "", "", false
 		return
@@ -168,8 +177,8 @@ local function key(raw, typed)
 		prefix = "g"
 	elseif key == "G" then
 		command("cloud", 1, digits == "" and 1 or "line")
-	elseif key == "d" then
-		deletion = capture()
+	elseif key == "d" or key == "y" then
+		operator = { key = key, before = capture(), count = tonumber(digits) or 1, inner = "" }
 		digits = ""
 	elseif key == "u" then
 		command("reverse", 0)
@@ -190,7 +199,7 @@ function M.close()
 	vim.on_key(nil, namespace)
 	pending, search, search_origin, queued, prefix, digits, skip = nil, nil, nil, false, "", "", false
 	mapped_input = false
-	deletion = nil
+	operator = nil
 end
 
 function M.setup(group, callback, input_callback)
@@ -198,6 +207,15 @@ function M.setup(group, callback, input_callback)
 	notify, on_input = callback, input_callback
 	vim.on_key(key, namespace)
 	api.nvim_create_autocmd("CursorMoved", { group = group, callback = M.flush })
+	api.nvim_create_autocmd("TextYankPost", {
+		group = group,
+		callback = function()
+			-- Observe success without copying or retaining the register contents.
+			if pending and pending.kind == "twirl" and vim.v.event.operator == "y" and vim.v.event.regtype == "V" then
+				pending.confirmed = true
+			end
+		end,
+	})
 	api.nvim_create_autocmd("CmdlineEnter", {
 		group = group,
 		callback = function()

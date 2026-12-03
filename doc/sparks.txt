@@ -474,8 +474,12 @@ Direction reversal starts at the current visible position. Body anchoring
 is stable as effects expand left; eye rays never face right. Cloud movement
 takes 320ms, followed by a 100ms top grab or landing crouch.
 Staff gestures use skills.staff (default true) and at most 11x6 cells. The
+opening grip is shared across gestures: roughly 45 degrees, with the shaft
+connected to the hand. Forward/reverse spins rotate in opposite directions.
+Vault landings meet the same grip before shrinking; yy ends horizontally.
 0/^/$ gestures also use skills.word. Disabling staff restores ordinary counted
-climbing. Counted gg/G keep their cloud gesture. Vaults take 360ms plus a
+climbing; those gestures take 280ms and start at their own first frame.
+Counted gg/G keep their cloud gesture. Vaults take 360ms plus a
 240ms ear-stowing finish; downward strikes take 420ms, reverse spins 280ms,
 saving 720ms. The "sweep" API action now draws the downward ground strike.
 Line-yank twirls take 320ms per revolution, at most five revolutions, then a

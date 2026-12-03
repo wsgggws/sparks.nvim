@@ -323,6 +323,9 @@ selections and floating UI; each split remembers its height but only the active 
 Staff gestures are enabled by default; `skills.staff = false` disables them and
 returns counted motions to ordinary climbing. `0/^/$` also use `skills.word`.
 Staff sequences occupy at most 11×6 cells and keep the same body anchor and margins.
+Every staff action starts with the same roughly 45-degree grip. Forward and reverse
+spins use opposite rotations; vaults land in that grip before stowing the staff,
+while `yy` still finishes with a horizontal embrace.
 Saving plays a gesture only for a successful write of the active buffer's own file;
 insert-mode saves, background writes and failures neither play nor queue it.
 Counted `gg/G` retain their cloud gesture. Canceled or ineffective edits do not wave the staff.

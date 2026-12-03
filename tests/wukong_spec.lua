@@ -755,6 +755,26 @@ test("canceled and other yanks, macros and independent commands do not start a s
 	end))
 end)
 
+test("all staff openings share a diagonal shaft and fixed grip, while the embrace stays horizontal", function()
+	local art = require("sparks.wukong_art")
+	local ready
+	for _, kind in ipairs({ "staff", "vault", "sweep", "reverse", "stow", "sheathe", "twirl" }) do
+		local lines = art.frame(kind, 0)
+		local lower = { lines[4]:sub(-10), lines[5]:sub(-10), lines[6]:sub(-10) }
+		if ready then
+			eq(ready, lower)
+		else
+			ready = lower
+		end
+		local tip, middle, tail =
+			lower[1]:find("\\", 1, true), lower[2]:find("\\", 1, true), lower[3]:find("\\", 1, true)
+		assert(tip and middle == tip + 2 and tail == middle + 2, kind .. " shaft is not diagonal")
+		eq(lines, art.frame(kind, 0, true))
+	end
+	assert(art.frame("embrace", 0)[5]:find("====o==o", 1, true))
+	eq(art.frame("vault", 3), art.frame("sheathe", 0))
+end)
+
 test("a real terminal displays search, vault, downward strike, twirl, reverse and saving sequences", function()
 	local path = vim.fn.tempname()
 	local buf = api.nvim_create_buf(false, true)
@@ -811,7 +831,7 @@ test("a real terminal displays search, vault, downward strike, twirl, reverse an
 		api.nvim_chan_send(job, "5j")
 		assert(
 			vim.wait(500, function()
-				return screen():find("====/|o", 1, true)
+				return screen():find([[\o_/|o]], 1, true)
 			end),
 			"terminal missed the vault pole"
 		)
@@ -826,7 +846,7 @@ test("a real terminal displays search, vault, downward strike, twirl, reverse an
 		api.nvim_chan_send(job, "u")
 		assert(
 			vim.wait(500, function()
-				return screen():find(".---/|o", 1, true)
+				return screen():find("<======/|o", 1, true)
 			end),
 			"terminal missed the reverse spin"
 		)

@@ -14,17 +14,27 @@ local widths = {
 	twirl = 11,
 	embrace = 11,
 }
-local sequences = { cloud = 4, vault = 4, sweep = 6, reverse = 4, stow = 8, sheathe = 3, twirl = 4 }
+local sequences = { staff = 4, cloud = 4, vault = 4, sweep = 6, reverse = 4, stow = 8, sheathe = 3, twirl = 4 }
 -- Lower-body poses are right-aligned with the face. Rods extend to the left.
+-- Two cells across per row approximates 45 degrees in typical terminal fonts.
+local ready = { [[  \    /o|]], [[    \o_/|o]], [[      \ /|]] }
+local vertical = { [[      |/o|]], [[      o/|o]], [[      | /|]] }
+local forward = { [[       /o|]], [[      o/|o]], [[   ./   /|]] }
 local staff_poses = {
+	staff = {
+		ready,
+		{ [[      `-\|]], [[=====-/|o]], [[        /|]] },
+		{ [[   ====/|o]], [[       /|o]], [[        /|]] },
+		{ [[      `-\|]], [[ .----/|o]], [[        /|]] },
+	},
 	vault = {
-		{ [[      `-\o|]], [[    ====/|o]], [[       _/|]] },
+		ready,
 		{ [[     ___/o|]], [[    /   /| ]], [[   /   (_o)]] },
 		{ [[      `-\o|]], [[    __(/_o)]], [[   /    \| ]] },
-		{ [[      `-\o|]], [[   ====(_o)]], [[       _/|]] },
+		ready,
 	},
 	sweep = {
-		{ [[   \   /o|]], [[    \  /|o]], [[        /|]] },
+		ready,
 		{ [[    ___/o|]], [[======-/|o]], [[        /|]] },
 		{ [[      /_o|]], [[   ./// /|o]], [[_/////__/| ]] },
 		{ [[   .' /_o|]], [[ .:///. /|o]], [[_/////__/| ]] },
@@ -32,16 +42,16 @@ local staff_poses = {
 		{ [[      `-\|]], [[       /|o]], [[        /|]] },
 	},
 	reverse = {
-		{ [[      `-\|]], [[   .---/|o]], [[        /|]] },
-		{ [[      \ o|]], [[       \|o]], [[        \|]] },
+		ready,
 		{ [[      `-\|]], [[<======/|o]], [[        /|]] },
-		{ [[       /o|]], [[      /|o]], [[     /  /|]] },
+		forward,
+		vertical,
 	},
 	twirl = {
+		ready,
+		vertical,
+		forward,
 		{ [[      `-\|]], [[===--o--/|o]], [[        /|]] },
-		{ [[   .\ _/o|]], [[     \o/|o]], [[      \ /|]] },
-		{ [[      |/o|]], [[      o/|o]], [[      | /|]] },
-		{ [[       /o|]], [[      o/|o]], [[   ./   /|]] },
 	},
 }
 
@@ -96,16 +106,22 @@ function M.frame(kind, phase, reduced, direction)
 	local function align(text)
 		return string.rep(" ", width - #text) .. text
 	end
-	if kind == "embrace" or (kind == "twirl" and reduced) then
+	local lower = staff_poses[kind] and staff_poses[kind][phase + 1]
+		or ((kind == "stow" or kind == "sheathe") and phase == 0 and ready)
+	if kind == "embrace" then
 		lines[4], lines[5], lines[6] = align([[     .--\|]]), [[====o==o=||]], align([[       / |]])
-	elseif staff_poses[kind] then
-		for index, line in ipairs(staff_poses[kind][phase + 1]) do
+	elseif lower then
+		for index, line in ipairs(lower) do
 			lines[index + 3] = align(line)
 		end
 	elseif kind == "stow" or kind == "sheathe" then
-		local step = kind == "sheathe" and ({ 1, 3, 4 })[phase + 1] or phase
-		if step < 4 then
-			lines[5] = align(({ "====----/|o", "  ===---/|o", "     ==-/|o", "      -/|o" })[step + 1])
+		local step = kind == "sheathe" and ({ 0, 3, 4 })[phase + 1] or phase
+		if step == 1 then
+			lines[5], lines[6] = align(ready[2]), align(ready[3])
+		elseif step == 2 then
+			lines[4] = align([[     \o_/|]])
+		elseif step == 3 then
+			lines[3] = padding .. [[( _ \o/]]
 		elseif step == 4 then
 			lines[2] = padding .. [[ / o-@o]]
 		elseif step == 5 then
@@ -126,13 +142,6 @@ function M.frame(kind, phase, reduced, direction)
 	elseif kind == "cloud" then
 		local cloud = ({ "_(_)_", "(_(_)_)", ".(_(_)_)", "(_)_.." })[phase + 1]
 		lines[6] = string.rep(" ", width - #cloud) .. cloud
-	elseif kind == "staff" then
-		if phase == 2 then
-			lines[4] = "   ====/|o"
-		else
-			local rod = ({ "===---/|o", "=====-/|o", "", " .----/|o" })[phase + 1]
-			lines[5] = string.rep(" ", width - #rod) .. rod
-		end
 	end
 	return lines
 end

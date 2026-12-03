@@ -292,7 +292,7 @@ function M.action(event)
 		or ({
 			climb = 120,
 			word = 160,
-			staff = 180,
+			staff = 280,
 			cloud = 320,
 			search = 220,
 			vault = 360,

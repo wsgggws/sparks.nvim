@@ -7,6 +7,11 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Changed
 
+- All staff gestures share a roughly 45-degree opening grip. Forward/reverse
+  spins rotate oppositely, vault landings join the ear-stowing grip, and saves
+  shrink the staff while raising it toward the ear. The yy embrace stays horizontal.
+- Line-start/end staff actions now begin on their own first frame and take
+  280ms, instead of sampling a global animation phase.
 - The dd gesture now raises the staff and strikes down into a triangular
   ground trail and dust, replacing the horizontal sweep.
 - Automatic typing, deletion, and editor-integration particles play only in

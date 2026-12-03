@@ -648,6 +648,38 @@ test("yy starts a staff twirl without adding edits or moving Wukong", function()
 	assert(ok, "yy did not twirl the staff with native yank behavior intact")
 end)
 
+test("every staff action opens with the same diagonal grip in the actual float", function()
+	local api, sparks = vim.api, require("sparks")
+	for _, kind in ipairs({ "staff", "vault", "sweep", "reverse", "stow", "twirl" }) do
+		setup({ wukong = { enabled = true, rest = { enabled = false } }, show_on_insert = false })
+		assert(sparks.wukong_action(kind))
+		assert(
+			vim.wait(80, function()
+				local actor = sparks.status().wukong.surfaces.actor
+				if not actor then
+					return false
+				end
+				local marks = api.nvim_buf_get_extmarks(
+					api.nvim_win_get_buf(actor.win),
+					api.nvim_get_namespaces()["sparks.wukong.art"],
+					0,
+					-1,
+					{ details = true }
+				)
+				local ink = {}
+				for _, mark in ipairs(marks) do
+					if mark[2] == 4 then
+						ink[#ink + 1] = mark[4].virt_text[1][1]
+					end
+				end
+				return table.concat(ink) == [[\o_/|o]]
+			end),
+			kind .. " did not begin with the diagonal staff grip"
+		)
+	end
+	sparks.disable()
+end)
+
 if failures > 0 then
 	error(string.format("%d of %d tests failed", failures, tests))
 end

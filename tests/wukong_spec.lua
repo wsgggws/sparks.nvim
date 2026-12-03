@@ -212,7 +212,7 @@ test("mapped motions retain native behavior while macros and normal commands sta
 	vim.keymap.del("n", "<F12>")
 	eq(start[1] + 2, api.nvim_win_get_cursor(0)[1])
 	assert(state().target > 0.5)
-	vim.wait(700) -- Counted mappings now include the pole vault and ear-stowing finish.
+	vim.wait(150)
 	local target = state().target
 	vim.cmd("normal! 2k")
 	require("sparks.wukong_actions").flush()
@@ -283,6 +283,9 @@ test("search entry and query edits hold a still left-facing lookout, then leave 
 	end
 	assert(pose[2]:find("_", 1, true), "lookout needs a hand shading the brow")
 	assert(pose[3]:find("o", 1, true) < pose[3]:find("@", 1, true), "lookout must face left")
+	eq(11, art.width("lookout"))
+	assert(pose[2]:find("___o___)", 1, true), "palm and bent elbow must sit above the eye")
+	assert(pose[3]:sub(-1) == "|" and pose[4]:sub(-1) == "/", "raised arm must connect down to the shoulder")
 end)
 
 test("insert and replace hide the actor, escape restores it, and idle stops frame jobs", function()
@@ -540,23 +543,27 @@ test("effect expansion keeps the body anchored and all ASCII poses within compac
 	end
 end)
 
-test("counted motions vault, retract the staff at landing, and preserve native directions", function()
-	for _, case in ipairs({ { "5j", 1 }, { "10k", -1 }, { "2w", 1 }, { "2b", -1 }, { "2gj", 1 }, { "2gk", -1 } }) do
+test("counted motions climb without staff or delayed stowing, preserving native directions", function()
+	for _, case in ipairs({
+		{ "5j", 1, "climb" },
+		{ "10k", -1, "climb" },
+		{ "2w", 1, "word" },
+		{ "2b", -1, "word" },
+		{ "2gj", 1, "climb" },
+		{ "2gk", -1, "climb" },
+		{ "2$", 1, "climb" },
+		{ "2^", -1, "climb" },
+		{ "2<Down>", 1, "climb" },
+	}) do
 		assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
 		vim.wait(150)
 		keys(case[1])
-		eq("vault", state().action)
+		eq(case[3], state().action)
 		assert(case[2] == 1 and state().target > 0.5 or case[2] == -1 and state().target < 0.5)
+		vim.wait(200)
+		eq("idle", state().action)
+		eq(0, clock.stats().jobs)
 	end
-	assert(
-		vim.wait(600, function()
-			return state().action == "sheathe"
-		end),
-		"vault did not shrink the staff at landing"
-	)
-	assert(vim.wait(500, function()
-		return state().action == "idle" and clock.stats().jobs == 0
-	end))
 	keys("20G")
 	eq("cloud", state().action)
 	keys("20gg")
@@ -775,7 +782,7 @@ test("all staff openings share a diagonal shaft and fixed grip, while the embrac
 	eq(art.frame("vault", 3), art.frame("sheathe", 0))
 end)
 
-test("a real terminal displays search, vault, downward strike, twirl, reverse and saving sequences", function()
+test("a real terminal displays lookout, climbing, downward strike, twirl, reverse and saving sequences", function()
 	local path = vim.fn.tempname()
 	local buf = api.nvim_create_buf(false, true)
 	local win = api.nvim_open_win(buf, true, {
@@ -809,7 +816,7 @@ test("a real terminal displays search, vault, downward strike, twirl, reverse an
 		api.nvim_chan_send(job, "/needle")
 		assert(
 			vim.wait(1500, function()
-				return screen():find("o___", 1, true)
+				return screen():find("___o___)", 1, true)
 			end),
 			"terminal still shows the idle pose"
 		)
@@ -820,22 +827,18 @@ test("a real terminal displays search, vault, downward strike, twirl, reverse an
 			end),
 			"query editing was interrupted"
 		)
-		assert(screen():find("o___", 1, true), "query edit lost the lookout pose")
+		assert(screen():find("___o___)", 1, true), "query edit lost the lookout pose")
 		api.nvim_chan_send(job, "\027")
 		assert(
 			vim.wait(500, function()
-				return not screen():find("o___", 1, true)
+				return not screen():find("___o___)", 1, true)
 			end),
 			"canceled search kept the lookout"
 		)
 		api.nvim_chan_send(job, "5j")
-		assert(
-			vim.wait(500, function()
-				return screen():find([[\o_/|o]], 1, true)
-			end),
-			"terminal missed the vault pole"
-		)
-		vim.wait(650)
+		assert(not vim.wait(220, function()
+			return screen():find([[\o_/|o]], 1, true) ~= nil
+		end), "counted motion displayed a staff")
 		api.nvim_chan_send(job, "dd")
 		assert(
 			vim.wait(500, function()

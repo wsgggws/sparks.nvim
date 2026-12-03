@@ -7,6 +7,10 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Changed
 
+- Counted movements now climb without staff effects or ear-stowing, including
+  counted line-start/end motions; counted gg/G keep their cloud gesture.
+- The static search lookout now has an 11x6 silhouette with a palm above the
+  eye, a bent elbow and an upper arm connected to the shoulder, still facing left.
 - All staff gestures share a roughly 45-degree opening grip. Forward/reverse
   spins rotate oppositely, vault landings join the ear-stowing grip, and saves
   shrink the staff while raising it toward the ear. The yy embrace stays horizontal.
@@ -24,7 +28,7 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 - Completed yy-style line yanks twirl the staff and finish with a chest-level
   embrace. Counted yanks keep spinning for up to five revolutions, with native
   yank counts/registers unchanged and no copied text retained by the observer.
-- Counted-motion pole vaults with ear-stowing landings, successful dd sweeps
+- Manual pole-vault previews with ear-stowing landings, successful dd sweeps
   and u reverse spins, plus needle-stowing and clapping after saving the
   active file. The default-on skills.staff switch controls staff gestures.
 - A still left-facing, hand-shaded lookout pose throughout / and ? query entry,

@@ -457,15 +457,14 @@ Supported motions:
     gj/gk                     down/up, including LazyVim expression mappings
     w/e/W/E; b/B/ge/gE         accelerate down; up
     0/^/$                     staff-assisted line start up; line end down
-    counted h/j/k/l, words     extend staff, vault, shrink it into the ear
-    counted gj/gk, arrows     same directional vault; one gesture per command
+    counted motions           faster climbing, without a staff or stowing
     dd (including 2dd/d2d)     strike down; triangular ground trail and dust
     yy                        twirl once, then hold the staff across the chest
     3yy/5yy/y2y               keep twirling before the same embracing finish
     u                         reverse-spin after a successful undo
     successful current save   shrink to a needle, tuck into the ear, then clap
     gg/G                      cloud to top/bottom (counts: line proportion)
-    / ? and query entry       still left-facing lookout, one hand at the brow
+    / ? and query entry       still gaze left; palm above eye, elbow bent
     confirmed / ?, n/N/*/#     fiery eyes after a successful move to a match
 
 Single steps move at least one visible row. File boundaries do not prevent
@@ -477,9 +476,10 @@ Staff gestures use skills.staff (default true) and at most 11x6 cells. The
 opening grip is shared across gestures: roughly 45 degrees, with the shaft
 connected to the hand. Forward/reverse spins rotate in opposite directions.
 Vault landings meet the same grip before shrinking; yy ends horizontally.
-0/^/$ gestures also use skills.word. Disabling staff restores ordinary counted
-climbing; those gestures take 280ms and start at their own first frame.
-Counted gg/G keep their cloud gesture. Vaults take 360ms plus a
+0/^/$ gestures also use skills.word; those gestures take 280ms and start at
+their own first frame. Counted movements, including counted line-start/end
+motions, always climb without staff gestures regardless of skills.staff.
+Counted gg/G keep their cloud gesture. Manual vault previews take 360ms plus a
 240ms ear-stowing finish; downward strikes take 420ms, reverse spins 280ms,
 saving 720ms. The "sweep" API action now draws the downward ground strike.
 Line-yank twirls take 320ms per revolution, at most five revolutions, then a
@@ -494,7 +494,10 @@ writes, copy exports, insert-mode saves and macros do not queue a gesture.
 Counts coalesce instead of queueing gestures. Synchronous motions inside user
 Lua/<Cmd> mappings are recognized, including normal! gg/G. Search entry stops
 any current motion and holds the lookout pose through typing and backspacing,
-without a frame loop or incremental-search movement. Canceled/failed searches
+without a frame loop or incremental-search movement. The lookout uses 11x6
+cells: palm above the visible eye, bent elbow on the right, upper arm reaching
+the shoulder. The face still points left and shares the body's usual anchor.
+Canceled/failed searches
 return to idle; only a confirmed move to a match plays fiery eyes. skills.eyes
 also controls the lookout pose. Ordinary : commands hide the actor. Macros and
 independent programmatic cursor changes do not animate skills.

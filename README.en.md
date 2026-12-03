@@ -304,14 +304,14 @@ The whole actor stays at least three rows from both editing-area edges; windows 
 | `gj/gk` | Down/up; compatible with LazyVim's default mappings |
 | `w/e/W/E`; `b/B/ge/gE` | Faster downward/upward climbing |
 | `0/^/$` | Staff-assisted climb: up at line start/first nonblank, down at line end |
-| Counted basic/word motions such as `5j`, `10k`, `2w` | Extend the staff, pole-vault, then shrink it into the ear |
+| Counted motions such as `5j`, `10k`, `2w` | Faster climbing scaled by the count, without a staff |
 | `dd`, `2dd` | Raise the staff, strike diagonally down, then scatter a triangular ground trail and dust |
 | `yy` | Twirl the staff once, then hold it across the chest |
 | Counted line yanks such as `3yy`, `5yy` | Keep twirling, then embrace the staff; visuals cap at five revolutions without limiting the yank |
 | `u` | Reverse the staff spin after a successful undo, without changing tree height |
 | Successful save of the current file | Shrink the staff into a needle, tuck it into the ear, then clap |
 | `gg/G` | Cloud to the top/bottom; explicit line counts land proportionally |
-| `/ ?` and query entry | Still left-facing lookout with one hand shading the eyes, including while deleting text |
+| `/ ?` and query entry | Palm above the eye, bent elbow connected to the shoulder, still gaze to the left while typing or deleting |
 | Confirmed `/ ?`, `n/N/*/#` | Fiery eyes after a successful movement to a match |
 
 Single steps travel at least one visible row. File cursor boundaries do not constrain
@@ -320,12 +320,12 @@ only, and effect expansion keeps the body's horizontal anchor fixed. Clouds fini
 with a short grab/crouch pose. Counts coalesce instead of queueing. Ctrl combinations,
 folds, marks, other edit operators and jump plugins have no dedicated gestures. The actor avoids text,
 selections and floating UI; each split remembers its height but only the active one renders.
-Staff gestures are enabled by default; `skills.staff = false` disables them and
-returns counted motions to ordinary climbing. `0/^/$` also use `skills.word`.
+Staff gestures are enabled by default; `skills.staff = false` disables them.
+Counted basic/word and line-start/end motions climb without a staff. `0/^/$` also use `skills.word`.
 Staff sequences occupy at most 11×6 cells and keep the same body anchor and margins.
 Every staff action starts with the same roughly 45-degree grip. Forward and reverse
-spins use opposite rotations; vaults land in that grip before stowing the staff,
-while `yy` still finishes with a horizontal embrace.
+spins use opposite rotations, while `yy` finishes with a horizontal embrace.
+The static lookout uses 11×6 cells for a clear palm and bent arm, with the same body anchor.
 Saving plays a gesture only for a successful write of the active buffer's own file;
 insert-mode saves, background writes and failures neither play nor queue it.
 Counted `gg/G` retain their cloud gesture. Canceled or ineffective edits do not wave the staff.

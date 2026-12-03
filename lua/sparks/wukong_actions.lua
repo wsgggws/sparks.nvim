@@ -67,8 +67,7 @@ end
 
 local function command(kind, dir, target)
 	pending = {
-		kind = (kind == "climb" or kind == "word") and digits ~= "" and "vault" or kind,
-		motion = kind,
+		kind = kind == "staff" and digits ~= "" and "climb" or kind,
 		direction = dir,
 		target = target,
 		count = tonumber(digits) or 1,

@@ -2,7 +2,18 @@
 -- All poses share a body anchor; only effects extend into the space on its left.
 local M = { body_width = 7, height = 6 }
 local idle = { [[  .===.]], [[ / o @)]], [[( _   /]], [[   `-\|]], [[    /|o]], [[     /|]] }
+-- Palm above the eye, elbow bent at the right and upper arm down to the shoulder.
+-- Extra space on the left keeps the hand distinct from the head and circlet.
+local lookout = {
+	[[      .===.]],
+	[[   ___o___)]],
+	[[     / o @|]],
+	[[    ( _   /]],
+	[[       \_/|]],
+	[[        /|o]],
+}
 local widths = {
+	lookout = 11,
 	search = 11,
 	cloud = 10,
 	staff = 10,
@@ -64,6 +75,9 @@ function M.phases(kind)
 end
 
 function M.color(kind, row)
+	if kind == "lookout" and (row == 2 or row == 6) then
+		return "SparksWukongGold"
+	end
 	if kind == "sweep" and row == 6 then
 		return "SparksWukongGold"
 	end
@@ -80,12 +94,12 @@ function M.color(kind, row)
 end
 
 function M.frame(kind, phase, reduced, direction)
+	if kind == "lookout" then
+		return vim.deepcopy(lookout)
+	end
 	local lines = vim.deepcopy(idle)
 	phase = reduced and 0 or phase % (M.phases(kind) or 4)
-	if kind == "lookout" then
-		-- A single hand shades the brow; eye, muzzle and gaze all face left.
-		lines[2], lines[3], lines[4] = [[o___/\)]], [[( o  @)]], [[ `-\_/|]]
-	elseif kind == "climb" or kind == "word" then
+	if kind == "climb" or kind == "word" then
 		local step = direction == 1 and (3 - phase) or phase
 		lines[4] = ({ [[   `-\|]], [[   `-\o]], [[   `-\o]], [[   `-\|]] })[step + 1]
 		lines[5] = ({ [[    /|o]], [[    /| ]], [[   _/| ]], [[   _/|o]] })[step + 1]

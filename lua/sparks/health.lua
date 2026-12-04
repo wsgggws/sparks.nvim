@@ -55,6 +55,15 @@ function M.check()
 	end
 
 	local fps = config.options.animation_fps
+	local stats = require("sparks").status()
+	info(
+		string.format(
+			"Animation clock: %d jobs, %.2fms smoothed frame cost, quality %.0f%%",
+			stats.jobs,
+			stats.frame_ms,
+			stats.quality * 100
+		)
+	)
 	local budget = config.options.max_particles
 	if fps > 60 or budget > 500 then
 		warn(string.format("High render budget: %d FPS, %d particles", fps, budget))

@@ -11,7 +11,9 @@ CONTENTS                                                     *sparks-contents*
 6. Custom effects .................................. |sparks-custom-effects|
 7. Integrations ...................................... |sparks-integrations|
 8. Commands ................................................ |sparks-commands|
-9. Health and performance ............................... |sparks-health|
+9. Animation enhancements and scenes ......................... |sparks-experience|
+10. Health and performance ............................... |sparks-health|
+11. Normal-mode Wukong ................................... |sparks-wukong|
 
 =============================================================================
 INTRODUCTION                                                       *sparks*
@@ -22,6 +24,10 @@ default. Neovim 0.10 or newer is required.
 
 Treesitter parsers and sound players are optional. Without a parser, Sparks
 uses fallback highlight groups. Sound is disabled by default.
+Automatic particles play only in insert/replace mode and stop on leaving it.
+Manual previews, scenes, showcases, and emit() remain available in normal mode.
+Wukong responds to basic normal-mode navigation and searches; see |sparks-wukong|.
+Text/selection avoidance and nearby whitespace emission default to on.
 
 =============================================================================
 SETUP                                                        *sparks-setup*
@@ -90,7 +96,8 @@ render.avoid_completion_menu ~
 
 render.transparent ~
     Make empty overlay cells transparent while keeping particle cells opaque.
-    Defaults to true in cursor mode and false in fixed mode. When false, the
+    Defaults to true. Legacy explicit render.mode="corner" keeps its opaque
+    default. When false, the
     top-level `winblend` value is used. An explicit value overrides the
     mode-specific default.
 
@@ -118,6 +125,10 @@ render.offset ~
 duration ~
     Particle lifetime in milliseconds. Default: 1200.
 
+speed ~
+    Overall animation time scale from 0.1 to 5. Default: 1. FPS changes display
+    smoothness; speed changes both motion and lifetime.
+
 animation_fps ~
     Render frequency from 1 through 120. Default: 30.
 
@@ -137,7 +148,8 @@ particle_colors ~
     Map from effect name to a list of Neovim highlight groups.
 
 show_on_insert, show_on_delete ~
-    Enable insert and delete detection. Both default to true.
+    Enable insert/replace input and delete detection. Both default to true.
+    Automatic animations stop immediately on leaving edit mode.
 
 enable_combo, combo_threshold, combo_timeout ~
     Control combo counting. A combo restarts after `combo_timeout`
@@ -199,6 +211,7 @@ emit({event})                                           *sparks.emit()*
       intensity    Positive multiplier for the particle count.
       force        Bypass buffer and activity exclusions.
       throttle     Set false to bypass event throttling.
+      win          Optional valid target window (for plugin integrations).
 
     Returns true when accepted. Rejection returns false plus one of:
 
@@ -206,6 +219,8 @@ emit({event})                                           *sparks.emit()*
       "excluded"       The buffer or current activity is excluded.
       "throttled"      The event arrived inside the throttle interval.
       "unknown_effect" The requested effect is not registered.
+      "invalid_event"  Malformed text, event, or intensity.
+      "invalid_window" The requested target window is invalid.
 
     Example: >lua
 
@@ -263,7 +278,7 @@ table, and mutates that particle: >lua
 =============================================================================
 INTEGRATIONS                                            *sparks-integrations*
 
-Integrations are disabled by default: >lua
+Integrations are enabled by default and only animate in insert/replace mode: >lua
 
     require("sparks").setup({
       integrations = {
@@ -300,12 +315,101 @@ COMMANDS                                                  *sparks-commands*
     Toggle the master switch and report the new state.
 
 :SparksTest                                                   *:SparksTest*
+    Cycle through every registered effect. The tour is canceled on disable,
+    setup, or leaving its window.
+
 :SparksPreview                                             *:SparksPreview*
-    Cycle through every registered effect.
+    Open the interactive gallery (minimum 60 columns, 20 rows). j/k select,
+    Enter replays, p changes preset, l changes placement, +/- changes particle
+    budget, [/] changes duration, </> changes speed, y copies configuration to
+    the unnamed register (and clipboard if available), q/Esc exits. Original
+    options are restored when the gallery closes. Merge copied settings into
+    existing options to retain personalized triggers.
+
+:SparksScene {name}                                         *:SparksScene*
+    Play a named scene. Built-ins: celebrate, love, focus. Supports completion.
+
+:SparksShowcase [stars|sand|assemble]                     *:SparksShowcase*
+    Animate a read-only copy of visible code (up to 1200 characters). Default:
+    stars. Source text, registers, and undo history are preserved. Automatically
+    closes after four seconds; q/Esc/Enter also exit.
+
+:SparksWukong [on|off|toggle|status]                       *:SparksWukong*
+    Toggle the normal-mode actor and its reminder independently of particles.
+    status reports action, tree height/target, visibility and reminder timing.
+
+:SparksRest [now|snooze|dismiss|mute|resume]                   *:SparksRest*
+    Preview a break reminder, postpone by wukong.rest.snooze minutes, dismiss
+    this reminder, mute for this Neovim session, or resume. No keys are mapped.
 
 :checkhealth sparks
     Check the Neovim version, configuration, sound player, Treesitter capture
     support, and render budget.
+
+=============================================================================
+ANIMATION ENHANCEMENTS AND SCENES                            *sparks-experience*
+
+Additional built-in effects: firework (launch/burst/embers), ripple (ring),
+orbit (orbital stars), sakura (petals), constellation (assemble event.text),
+and debris (text fragments). Personalized yueyue, manman, nghuhu, and shenyiao
+retain their palettes and characters even under combo heat.
+
+New default flags and customization examples: >lua
+
+    require("sparks").setup({
+      render = {
+        fade = true,
+        avoid_text = true,
+        avoid_selection = true,
+        prefer_whitespace = true,
+      },
+      performance = { adaptive = true, frame_budget_ms = 8, min_quality = 0.25 },
+      combo = { smooth = true, cooldown = 1800 },
+      scenes = {
+        personal = {
+          { effect = "constellation", text = "SPARKS" },
+          { delay = 1200, effect = "firework", intensity = 2 },
+        },
+      },
+      projects = { ["~/work/demo"] = { preset = "streamer" } },
+    })
+<
+Text and selection avoidance apply to transparent overlays. Text geometry uses
+screen positions and byte columns to handle tabs and wide characters. Empty
+space can be preferred as an emission origin. Color fading uses finite cached
+highlight levels, blending toward Normal's background (light/dark fallback
+when absent). Non-truecolor terminals use character fading instead.
+
+The adaptive budget reduces NEW emissions under load and recovers gradually;
+it never exceeds max_particles. Milestone fireworks obey combo.cooldown (ms).
+Combo heat cools after inactivity.
+
+Scene delay is milliseconds after the preceding step (first step: after start).
+Maximum 32 steps, 10000ms per delay, intensity 0..10. A new scene replaces the
+previous scene. Switching windows or buffers, disable, and setup cancel steps.
+Project overrides resolve at setup using the longest directory match and take
+precedence over general options. Call setup again after changing directories.
+
+vim.g.sparks_enabled and vim.b.sparks_enabled may be set to false to suppress
+global/buffer feedback; force does not bypass them. Use :SparksToggle for
+immediate cleanup. Without active animations there is no persistent clock job.
+Save, diagnostics-clear, and test-success integrations default to enabled and
+play only while editing. To use them explicitly in any mode, call emit().
+
+play(name)                                                   *sparks.play()*
+    Play a named scene. Returns true, or false and a rejection reason.
+
+status()                                                   *sparks.status()*
+    Returns a snapshot: enabled, combo, heat (0..1), particles, frame_ms
+    (smoothed CPU cost), quality (0..1), frames, coalesced, jobs, and wukong.
+    wukong reports enabled, action, position/target (0..1), surfaces and rest
+    (seconds, next_seconds, pending, playing, muted, focused, timing, polling).
+    timing is "session" until a focus event is received, then "focused". Suitable
+    for a statusline; never returns mutable internal animation state.
+
+stop()                                                       *sparks.stop()*
+    Cancel the particle animation, scene, and automatic tour. disable() also
+    closes manual gallery and showcase windows.
 
 =============================================================================
 HEALTH AND PERFORMANCE                                      *sparks-health*
@@ -314,7 +418,13 @@ Run: >vim
 
     :checkhealth sparks
 <
-The animation loop stops when no particle or center text remains. The particle
+One timer drives all animations and stops when there are no active jobs.
+Wukong is static when idle; reminders use a separate once-per-second timer,
+which is released on disable along with key listeners and floating windows.
+At most one scheduled frame callback is pending. Particle physics are based
+on elapsed time, with a 30 Hz reference for legacy custom update functions
+and life values. Higher display FPS interpolates ordinary particle positions.
+New signature trajectories are analytic. The particle
 budget is bounded by `max_particles`. Treesitter capture results are cached by
 buffer, changedtick, and cursor position. Sound processes receive argument
 arrays and never execute a shell command assembled from a file path.
@@ -324,6 +434,120 @@ Repository benchmark: >sh
     make benchmark
 <
 Set SPARKS_BENCH_MAX_MS to turn the local benchmark into a machine-specific
-regression assertion.
+admission regression assertion. A second scope measures frame update, grid,
+avoidance, and Neovim buffer/extmark submission (p50/p95/max). Set
+SPARKS_FRAME_MAX_MS to cap frame p95. Neither scope measures actual terminal
+presentation latency. :checkhealth sparks includes recent frame telemetry.
+
+=============================================================================
+NORMAL-MODE WUKONG                                         *sparks-wukong*
+
+An invisible tree occupies the active editing window's right edge. The actor
+shows a left-facing 7x6 ASCII half-body; clouds use 10x6 and eyes 11x6 cells.
+It avoids text and popup windows. Visual selections hide the actor by default.
+Only one actor appears; splits remember their own heights. Small windows hide
+or reduce it. The whole actor keeps at least three blank rows above and below
+inside the editing window; windows under 12 rows hide it. Entering
+insert/replace mode retracts it in about 100ms; leaving
+those modes restores it in about 140ms. Typing particles are unchanged.
+
+Supported motions:
+    h/k and left/up arrows     climb up
+    j/l and right/down arrows  climb down
+    gj/gk                     down/up, including LazyVim expression mappings
+    w/e/W/E; b/B/ge/gE         accelerate down; up
+    0/^/$                     staff-assisted line start up; line end down
+    counted motions           faster climbing, without a staff or stowing
+    dd (including 2dd/d2d)     strike down; triangular ground trail and dust
+    yy                        twirl once, then hold the staff across the chest
+    3yy/5yy/y2y               keep twirling before the same embracing finish
+    u                         reverse-spin after a successful undo
+    successful current save   shrink to a needle, tuck into the ear, then clap
+    gg/G                      cloud to top/bottom (counts: line proportion)
+    / ? and query entry       still gaze left; palm above eye, elbow bent
+    confirmed / ?, n/N/*/#     fiery eyes after a successful move to a match
+
+Single steps move at least one visible row. File boundaries do not prevent
+climbing, and gg/G reach the tree endpoints even if the cursor cannot move.
+Direction reversal starts at the current visible position. Body anchoring
+is stable as effects expand left; eye rays never face right. Cloud movement
+takes 320ms, followed by a 100ms top grab or landing crouch.
+Staff gestures use skills.staff (default true) and at most 11x6 cells. The
+opening grip is shared across gestures: roughly 45 degrees, with the shaft
+connected to the hand. Forward/reverse spins rotate in opposite directions.
+Vault landings meet the same grip before shrinking; yy ends horizontally.
+0/^/$ gestures also use skills.word; those gestures take 280ms and start at
+their own first frame. Counted movements, including counted line-start/end
+motions, always climb without staff gestures regardless of skills.staff.
+Counted gg/G keep their cloud gesture. Manual vault previews take 360ms plus a
+240ms ear-stowing finish; downward strikes take 420ms, reverse spins 280ms,
+saving 720ms. The "sweep" API action now draws the downward ground strike.
+Line-yank twirls take 320ms per revolution, at most five revolutions, then a
+260ms static embrace. The yank itself keeps its native count and register.
+Only completed yy-style line yanks play this gesture, including register
+prefixes and counts before/between y keys. Other yanks and canceled operators
+stay quiet. New actions replace it; insert mode hides it; no idle loop remains.
+Undo/deletion gestures require a real change. Canceled operators and undo
+without history stay quiet. Saving requires a successful whole-buffer write
+of the active buffer's own file (:w, :update, :saveas). Failed/background
+writes, copy exports, insert-mode saves and macros do not queue a gesture.
+Counts coalesce instead of queueing gestures. Synchronous motions inside user
+Lua/<Cmd> mappings are recognized, including normal! gg/G. Search entry stops
+any current motion and holds the lookout pose through typing and backspacing,
+without a frame loop or incremental-search movement. The lookout uses 11x6
+cells: palm above the visible eye, bent elbow on the right, upper arm reaching
+the shoulder. The face still points left and shares the body's usual anchor.
+Canceled/failed searches
+return to idle; only a confirmed move to a match plays fiery eyes. skills.eyes
+also controls the lookout pose. Ordinary : commands hide the actor. Macros and
+independent programmatic cursor changes do not animate skills.
+Ctrl combinations, folds, marks, other edit operators and jump plugins have no
+dedicated first-version gestures. No existing mappings are replaced.
+Pending operators and unfinished normal/visual mappings pause rendering before
+float updates. This includes delayed textobjects such as yi', yi", di', ci', named
+registers and expression mappings using getchar(). Rendering resumes after
+the native command finishes; no keys are consumed or replayed by Wukong.
+Frame updates reuse a preallocated blank canvas instead of rewriting its
+buffer text; character mappings waiting in getchar() stay under textlock.
+
+Configuration defaults: >lua
+    wukong = {
+      enabled = true,
+      intensity = "balanced", -- subtle / balanced / streamer
+      reduced_motion = false,
+      skills = {
+        climb = true, word = true, cloud = true, eyes = true, staff = true,
+      },
+      rest = {
+        enabled = true, interval = 30, duration = 2400, snooze = 5,
+        language = "zh", ascii_text = false,
+      },
+    }
+<
+interval and snooze are minutes (0.01..1440); duration is milliseconds
+(300..10000). language is zh or en; ascii_text uses English ASCII text.
+Disabling wukong disables both actor and reminder; rest.enabled disables
+reminders while keeping the actor. Reduced motion uses still poses and text.
+
+Focus time includes reading and editing, pauses on FocusLost, and skips long
+suspend gaps. Terminals without focus events use session time. Progress is
+shared by splits and buffers, not persisted across processes. Re-running
+setup or turning Wukong off/on resets reminder progress; session muting is
+preserved until :SparksRest resume or restarting Neovim.
+
+After 30 minutes the reminder waits for a quiet normal-mode pause, with no
+pending command, popup, selection or macro. It does not interrupt input or
+searches and never replays a backlog. A sparse transparent scene covers the
+Neovim UI (not the desktop) for 2.4s; static text may remain for up to 6s.
+Any input dismisses it and still executes. If text cannot fit without covering
+code, a notification is used. Sound and screen shake are not added.
+
+wukong_action(kind)                                *sparks.wukong_action()*
+    Explicitly play "climb", "word", "staff", "cloud", "search", "vault",
+    "sweep", "reverse", "stow", or "twirl" in normal mode. Returns true, or false
+    and inactive/skill_disabled/unknown_action.
+    Optional table: {kind=..., direction=-1|0|1, count=1, target=0..1}.
+    For "twirl", count controls revolutions, capped at five for the animation.
+    Invalid numeric values return invalid_action. Normal input needs no API call.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

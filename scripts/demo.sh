@@ -52,7 +52,7 @@ for frame in $(seq 0 35); do
     -fill '#a5d6ff' -annotate +270+246 '"cursor",'
     -fill '#e6edf3' -annotate +96+294 '})'
     -fill '#30363d' -draw 'rectangle 0,500 960,540'
-    -fill '#7ee787' -pointsize 16 -annotate +24+526 'NORMAL'
+    -fill '#7ee787' -pointsize 16 -annotate +24+526 'INSERT'
     -fill '#7d8590' -annotate +820+526 'lua  utf-8'
   )
 

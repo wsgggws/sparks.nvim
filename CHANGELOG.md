@@ -5,6 +5,8 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-04
+
 ### Changed
 
 - Counted movements now climb without staff effects or ear-stowing, including
@@ -77,7 +79,7 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 - Combo heat cannot overwrite personalized palettes or glyphs.
 - Disabled animations, replaced scenes, and closed previews cannot leave pending timers running.
 
-## [1.0.0] - 2026-09-09
+## [0.1.5] - 2026-09-11
 
 ### Added
 

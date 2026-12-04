@@ -77,8 +77,15 @@ function M.draw(id, placement, items, blocked)
 		local buf = api.nvim_create_buf(false, true)
 		vim.bo[buf].bufhidden = "wipe"
 		vim.b[buf].sparks_wukong = true
+		local width = math.max(11, placement.width)
+		local lines = {}
+		for row = 1, placement.height do
+			lines[row] = string.rep(" ", width)
+		end
+		api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 		placement.noautocmd = true
-		surface = { buf = buf, win = api.nvim_open_win(buf, false, placement) }
+		surface =
+			{ buf = buf, win = api.nvim_open_win(buf, false, placement), width = width, height = placement.height }
 		surfaces[id] = surface
 		vim.wo[surface.win].winblend = 100
 		vim.wo[surface.win].winhl = "Normal:SparksWukongClear,EndOfBuffer:SparksWukongClear"
@@ -87,11 +94,18 @@ function M.draw(id, placement, items, blocked)
 		api.nvim_win_set_config(surface.win, placement)
 	end
 	local origin = vim.fn.win_screenpos(surface.win)
-	local lines = {}
-	for y = 1, placement.height do
-		lines[y] = string.rep(" ", placement.width)
+	-- The canvas contains only spaces. Rewriting it every frame can break
+	-- getchar() inside an expression mapping (E565), even in a scratch buffer.
+	-- Actor poses all fit the preallocated canvas; only a larger rest UI grows it.
+	if placement.width > surface.width or placement.height > surface.height then
+		surface.width = math.max(surface.width, placement.width)
+		surface.height = math.max(surface.height, placement.height)
+		local lines = {}
+		for row = 1, surface.height do
+			lines[row] = string.rep(" ", surface.width)
+		end
+		api.nvim_buf_set_lines(surface.buf, 0, -1, false, lines)
 	end
-	api.nvim_buf_set_lines(surface.buf, 0, -1, false, lines)
 	api.nvim_buf_clear_namespace(surface.buf, namespace, 0, -1)
 	local count = 0
 	for _, item in ipairs(items) do

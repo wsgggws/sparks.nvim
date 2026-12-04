@@ -503,6 +503,12 @@ also controls the lookout pose. Ordinary : commands hide the actor. Macros and
 independent programmatic cursor changes do not animate skills.
 Ctrl combinations, folds, marks, other edit operators and jump plugins have no
 dedicated first-version gestures. No existing mappings are replaced.
+Pending operators and unfinished normal/visual mappings pause rendering before
+float updates. This includes delayed textobjects such as yi', yi", di', ci', named
+registers and expression mappings using getchar(). Rendering resumes after
+the native command finishes; no keys are consumed or replayed by Wukong.
+Frame updates reuse a preallocated blank canvas instead of rewriting its
+buffer text; character mappings waiting in getchar() stay under textlock.
 
 Configuration defaults: >lua
     wukong = {

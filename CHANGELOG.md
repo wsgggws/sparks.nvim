@@ -54,6 +54,14 @@ The stable public interface follows semantic versioning from 1.0.0 onward.
 
 ### Fixed
 
+- Pending operators and unfinished normal/visual mappings now pause Wukong
+  rendering before any float mutation. Timer-driven writes under textlock
+  raised E565 and could interrupt delayed yi'/yi" and related textobjects.
+- Float frames reuse blank canvases instead of rewriting buffer text, also
+  protecting normal-mode character mappings waiting inside getchar().
+- Regression coverage compares native text, registers, cursor and undo state
+  with Wukong enabled/disabled across delayed yank/delete/change textobjects,
+  counts, named registers, visual operators and mapped character arguments.
 - User-triggered Lua/<Cmd> mappings no longer lose normal! gg/G: their generated
   keys were incorrectly filtered as independent programmatic input.
 - Wukong now keeps three blank rows above and below its whole body, including

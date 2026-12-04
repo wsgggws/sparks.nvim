@@ -680,6 +680,110 @@ test("every staff action opens with the same diagonal grip in the actual float",
 	sparks.disable()
 end)
 
+test("delayed expression textobjects and other multi-key commands preserve native editing", function()
+	local job = vim.fn.jobstart(
+		{ vim.v.progpath, "--embed", "--headless", "--clean", "-u", "tests/minimal_init.lua", "-i", "NONE" },
+		{ rpc = true }
+	)
+	local function remote(code, args)
+		return vim.rpcrequest(job, "nvim_exec_lua", code, args or {})
+	end
+	local ok, err = pcall(function()
+		remote([=[
+			_G.sparks_input_errors = {}
+			vim.notify = function(msg)
+				if tostring(msg):find("sparks.nvim", 1, true) then table.insert(_G.sparks_input_errors, tostring(msg)) end
+			end
+			for _, prefix in ipairs({ "i", "a" }) do
+				vim.keymap.set({ "o", "x" }, prefix, function()
+					-- Let queued frames run under the same textlock as plugin textobjects.
+					vim.wait(80)
+					local char = vim.fn.getcharstr()
+					return char == "\027" and "<Esc>" or prefix .. char
+				end, { expr = true })
+			end
+			vim.keymap.set("n", "<F6>", function()
+				vim.wait(80)
+				return "f" .. vim.fn.getcharstr()
+			end, { expr = true })
+		]=])
+		local cases = {
+			{ "inner single quotes", { "y", "i", "'" }, "single", "single quoted" },
+			{ "around single quotes", { "y", "a", "'" }, "single", " 'single quoted'" },
+			{ "delete single quotes", { "d", "i", "'" }, "single" },
+			{ "change single quotes", { "c", "i", "'", "changed", "<Esc>" }, "single" },
+			{ "inner quotes", { "y", "i", '"' }, "hello", "hello world" },
+			{ "around quotes", { "y", "a", '"' }, "hello" },
+			{ "delete inner", { "d", "i", '"' }, "hello" },
+			{ "delete around", { "d", "a", '"' }, "hello" },
+			{ "change inner", { "c", "i", '"', "changed", "<Esc>" }, "hello" },
+			{ "inner parentheses", { "y", "i", "(" }, "alpha" },
+			{ "around parentheses", { "d", "a", "(" }, "alpha" },
+			{ "named register", { '"', "a", "y", "i", '"' }, "hello" },
+			{ "forced character motion", { "y", "v", "i", '"' }, "hello" },
+			{ "uppercase operator", { "g", "U", "i", '"' }, "hello" },
+			{ "word change", { "c", "a", "w", "changed", "<Esc>" }, "hello" },
+			{ "counted deletion", { "d", "2", "w" }, "alpha" },
+			{ "counted yank", { "2", "y", "y" }, "hello" },
+			{ "find argument", { "f", '"' }, "hello" },
+			{ "replace argument", { "r", "X" }, "hello" },
+			{ "mapped find argument", { "<F6>", '"' }, "hello" },
+			{ "visual inner single quotes", { "v", "i", "'", "y" }, "single", "single quoted" },
+			{ "canceled textobject", { "y", "i", "<Esc>" }, "single", "sentinel" },
+		}
+		for _, case in ipairs(cases) do
+			local reference
+			for _, enabled in ipairs({ false, true }) do
+				remote(
+					[=[
+					local enabled, focus = ...
+					require("sparks").setup({ show_on_insert = false, show_on_delete = false, wukong = { enabled = enabled, rest = { enabled = false } } })
+					local buf = vim.api.nvim_create_buf(true, false)
+					vim.api.nvim_set_current_buf(buf)
+					local line = [[local text = "hello world"; local other = 'single quoted'; call(alpha beta)]]
+					vim.api.nvim_buf_set_lines(buf, 0, -1, false, { line, "second line", "third line" })
+					vim.api.nvim_win_set_cursor(0, { 1, line:find(focus, 1, true) - 1 })
+					vim.fn.setreg('"', "sentinel"); vim.fn.setreg("a", "named sentinel")
+					_G.sparks_input_errors = {}
+					_G.sparks_input_tick = vim.api.nvim_buf_get_changedtick(buf)
+					_G.sparks_input_undo = vim.fn.undotree().seq_cur
+					if enabled then require("sparks").wukong_action({ kind = "twirl", count = 5 }) end
+				]=],
+					{ enabled, case[3] }
+				)
+				vim.wait(40)
+				for _, key in ipairs(case[2]) do
+					vim.rpcrequest(job, "nvim_input", key)
+					vim.wait((key == "i" or key == "a") and 250 or 100)
+				end
+				local result = remote([=[return {
+					text = vim.api.nvim_buf_get_lines(0, 0, -1, false), cursor = vim.api.nvim_win_get_cursor(0),
+					register = vim.fn.getreg('"'), regtype = vim.fn.getregtype('"'), named = vim.fn.getreg("a"),
+					mode = vim.api.nvim_get_mode().mode, tick = vim.api.nvim_buf_get_changedtick(0) - _G.sparks_input_tick,
+					undo = vim.fn.undotree().seq_cur - _G.sparks_input_undo, errors = _G.sparks_input_errors,
+				}]=])
+				assert(
+					result.mode == "n" and #result.errors == 0,
+					case[1] .. " did not finish cleanly: " .. vim.inspect(result)
+				)
+				if case[4] then
+					eq(case[4], result.register)
+				end
+				if reference then
+					assert(
+						vim.deep_equal(reference, result),
+						case[1] .. " differs with Wukong enabled: " .. vim.inspect(result)
+					)
+				else
+					reference = result
+				end
+			end
+		end
+	end)
+	vim.fn.jobstop(job)
+	assert(ok, err)
+end)
+
 if failures > 0 then
 	error(string.format("%d of %d tests failed", failures, tests))
 end

@@ -333,6 +333,11 @@ Each twirl lasts about 320ms, followed by a 260ms embrace. New actions replace
 the sequence; insert mode retracts it, and macros stay quiet.
 Synchronous motions inside user Lua/`<Cmd>` mappings are supported. Canceling or failing
 a search returns to the idle grip; query entry never moves or flashes the actor.
+Rendering pauses during pending operators and unfinished mappings,
+so delayed textobjects such as `yi'`, `yi"`, `di'`, and `ci'` can finish without
+float updates touching Neovim's textlock.
+Frame updates reuse a blank canvas instead of rewriting float text, including
+while a character mapping waits in `getchar()`.
 
 ```lua
 wukong = {

@@ -87,6 +87,16 @@ function M.refresh()
 	if not running then
 		return
 	end
+	local mode = api.nvim_get_mode().mode
+	-- Timer/scheduled callbacks also run while expression mappings wait for a
+	-- textobject or getchar(). Even writing our own float can raise E565 there
+	-- and abort the user's operator. Leave all surfaces untouched until safe.
+	if
+		mode:sub(1, 2) == "no"
+		or ((mode == "n" or mode == "v" or mode == "V" or mode == "\022") and vim.fn.state("m") ~= "")
+	then
+		return
+	end
 	local looking = actions.searching() and config.options.wukong.skills.eyes
 	if actions.searching() then
 		tween, settle, transition = nil, nil, nil
@@ -101,7 +111,7 @@ function M.refresh()
 		view.close("actor")
 		return
 	end
-	local mode, now = api.nvim_get_mode().mode, uv.now()
+	local now = uv.now()
 	local editing = mode:match("^[iR]") ~= nil
 	local visual = mode == "v" or mode == "V" or mode == "\022"
 	if visual and config.options.render.avoid_selection then
@@ -110,7 +120,6 @@ function M.refresh()
 	end
 	if
 		mode ~= "n"
-		and mode:sub(1, 2) ~= "no"
 		and not visual
 		and not (mode == "c" and looking)
 		and not (editing and transition and transition.kind == "hide")

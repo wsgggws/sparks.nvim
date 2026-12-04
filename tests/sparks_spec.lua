@@ -527,13 +527,14 @@ test("clearing diagnostics animates only while editing", function()
 	})
 	in_insert(function()
 		local namespace = vim.api.nvim_create_namespace("sparks-test-diagnostics")
+		local buf = vim.api.nvim_get_current_buf()
 		vim.diagnostic.set(
 			namespace,
-			0,
+			buf,
 			{ { lnum = 0, col = 0, message = "error", severity = vim.diagnostic.severity.ERROR } }
 		)
 		vim.wait(50)
-		vim.diagnostic.reset(namespace, 0)
+		vim.diagnostic.reset(namespace, buf)
 		assert(
 			vim.wait(150, function()
 				return find_sparks_window() ~= nil

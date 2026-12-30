@@ -669,11 +669,11 @@ test("every staff action opens with the same diagonal grip in the actual float",
 				)
 				local ink = {}
 				for _, mark in ipairs(marks) do
-					if mark[2] == 4 then
+					if mark[2] == 6 then
 						ink[#ink + 1] = mark[4].virt_text[1][1]
 					end
 				end
-				return table.concat(ink) == "╲o─╱┃o"
+				return table.concat(ink) == "╲o╯┻╰╮"
 			end),
 			kind .. " did not begin with the diagonal staff grip"
 		)

@@ -39,7 +39,7 @@ local function tracked_position(win)
 end
 
 local function travel(win)
-	return math.max(0, api.nvim_win_get_height(win) - art.height - 2 * vertical_margin)
+	return math.max(0, api.nvim_win_get_height(win) - art.height_for() - 2 * vertical_margin)
 end
 
 local function allowed()
@@ -152,7 +152,8 @@ function M.refresh()
 	end
 	local win = api.nvim_get_current_win()
 	local width, height = api.nvim_win_get_width(win), api.nvim_win_get_height(win)
-	if width < 12 or height < art.height + 2 * vertical_margin then
+	local actor_height = art.height_for()
+	if width < 12 or height < actor_height + 2 * vertical_margin then
 		view.close("actor")
 		return
 	end
@@ -171,14 +172,15 @@ function M.refresh()
 	local lines, masks =
 		art.frame_with_masks(kind, phase, config.options.wukong.reduced_motion, tween and tween.direction or 0)
 	if visual or width < 20 then
-		lines = { lines[1], lines[2], lines[3] }
-		masks = { masks[1], masks[2], masks[3] }
+		local peek = actor_height >= 8 and 5 or 3
+		lines = vim.list_slice(lines, 1, peek)
+		masks = vim.list_slice(masks, 1, peek)
 	end
 	local canvas_width = art.width(kind)
-	local visible = canvas_width
+	local visible = math.min(canvas_width, width)
 	if transition then
 		local t = math.min(1, (now - transition.started) / transition.duration)
-		visible = math.ceil(canvas_width * (transition.kind == "hide" and (1 - t) or t))
+		visible = math.min(width, math.ceil(canvas_width * (transition.kind == "hide" and (1 - t) or t)))
 		if t >= 1 then
 			transition = nil
 		end
@@ -194,7 +196,7 @@ function M.refresh()
 		end
 	end
 	local col_offset = config.options.wukong.col_offset or 0
-	if width - col_offset < 12 then
+	if width - col_offset < visible then
 		col_offset = 0
 	end
 	local y = vertical_margin + math.floor(location(win) * travel(win) + 0.5)
@@ -202,7 +204,7 @@ function M.refresh()
 	local items = {}
 	for row, line in ipairs(lines) do
 		local text = visible < canvas_width and vim.fn.strcharpart(line, 0, visible) or line
-		local mask = masks[row] and (visible < canvas_width and masks[row]:sub(1, visible) or masks[row])
+		local mask = visible < canvas_width and masks[row]:sub(1, visible) or masks[row]
 		items[#items + 1] = {
 			row - 1,
 			0,
@@ -215,7 +217,7 @@ function M.refresh()
 	local region = {
 		row = win_origin[1] + y,
 		col = win_origin[2] + col,
-		height = art.height,
+		height = actor_height,
 		width = visible,
 	}
 	return view.draw("actor", {
@@ -224,7 +226,7 @@ function M.refresh()
 		row = y,
 		col = col,
 		width = visible,
-		height = art.height,
+		height = actor_height,
 	}, items, view.obstacles(region))
 end
 

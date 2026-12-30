@@ -486,6 +486,94 @@ test("invalid scene references and non-finite budgets fail before replacing conf
 	eq(original, config.options)
 end)
 
+test("fireworks in insert mode never interfere with typing, deletions, or insert expr mappings", function()
+	local job = vim.fn.jobstart(
+		{ vim.v.progpath, "--embed", "--headless", "--clean", "-u", "tests/minimal_init.lua", "-i", "NONE" },
+		{ rpc = true }
+	)
+	local function remote(code, args)
+		return vim.rpcrequest(job, "nvim_exec_lua", code, args or {})
+	end
+	local ok, err = pcall(function()
+		remote([=[
+			_G.sparks_insert_errors = {}
+			vim.notify = function(msg)
+				if tostring(msg):find("sparks.nvim", 1, true) then
+					table.insert(_G.sparks_insert_errors, tostring(msg))
+				end
+			end
+			-- Simulate an autopairs/completion insert <expr> mapping that holds textlock briefly.
+			vim.keymap.set("i", "(", function()
+				vim.wait(45)
+				return "()<Left>"
+			end, { expr = true })
+		]=])
+		local sequence = {
+			"i",
+			"hello ",
+			"世界",
+			"<BS>",
+			"界(",
+			"x",
+			"<Right>",
+			" word1 word2",
+			"<C-w>",
+			"<CR>",
+			"temp line",
+			"<C-u>",
+			"keep",
+			"<Left>",
+			"<Del>",
+			"<Esc>",
+		}
+		local reference
+		for _, enabled in ipairs({ false, true }) do
+			remote(
+				[=[
+					local enabled = ...
+					require("sparks").setup({
+						enabled = enabled,
+						default_effect = "firework",
+						show_on_insert = true,
+						show_on_delete = true,
+						enable_sound = false,
+						throttle = 0,
+						wukong = { enabled = enabled, rest = { enabled = false } },
+					})
+					local buf = vim.api.nvim_create_buf(true, false)
+					vim.api.nvim_set_current_buf(buf)
+					vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "" })
+					vim.v.errmsg = ""
+					_G.sparks_insert_errors = {}
+				]=],
+				{ enabled }
+			)
+			for _, chunk in ipairs(sequence) do
+				vim.rpcrequest(job, "nvim_input", chunk)
+				vim.wait(chunk == "(" and 90 or 25)
+			end
+			vim.wait(60)
+			local result = remote([=[return {
+				lines = vim.api.nvim_buf_get_lines(0, 0, -1, false),
+				cursor = vim.api.nvim_win_get_cursor(0),
+				mode = vim.api.nvim_get_mode().mode,
+				errmsg = vim.v.errmsg,
+				errors = _G.sparks_insert_errors,
+			}]=])
+			eq("n", result.mode)
+			eq("", result.errmsg)
+			eq(0, #result.errors)
+			if reference then
+				eq(reference, result)
+			else
+				reference = result
+			end
+		end
+	end)
+	vim.fn.jobstop(job)
+	assert(ok, err)
+end)
+
 if failures > 0 then
 	error(string.format("%d of %d feature tests failed", failures, total))
 end

@@ -116,7 +116,7 @@ test("single h/j steps visibly move at different heights even in short windows",
 	end
 	vim.cmd("split")
 	local split = api.nvim_get_current_win()
-	api.nvim_win_set_height(split, 14)
+	api.nvim_win_set_height(split, require("sparks.wukong_art").height_for() + 8)
 	assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
 	vim.wait(150)
 	local before = row()
@@ -143,10 +143,11 @@ test("the whole actor keeps three blank rows above and below, including after re
 	bounds(1)
 	vim.cmd("split")
 	local split = api.nvim_get_current_win()
-	api.nvim_win_set_height(split, 12)
+	local min_height = require("sparks.wukong_art").height_for() + 6
+	api.nvim_win_set_height(split, min_height)
 	bounds(0)
 	bounds(1)
-	api.nvim_win_set_height(split, 11)
+	api.nvim_win_set_height(split, min_height - 1)
 	actor.refresh()
 	eq(nil, state().surfaces.actor)
 	api.nvim_win_close(split, true)
@@ -198,6 +199,8 @@ test("line-start/end and backward-word extensions preserve native cursor behavio
 	assert(top < 0.5)
 	keys("^")
 	assert(state().target <= top)
+	assert(sparks.wukong_action({ kind = "climb", target = 0.5 }))
+	vim.wait(150)
 	api.nvim_win_set_cursor(0, { 50, 15 })
 	local before = state().target
 	keys("ge")
@@ -281,12 +284,13 @@ test("search entry and query edits hold a still left-facing lookout, then leave 
 	for phase = 1, 3 do
 		eq(pose, art.frame("lookout", phase, false, 0, "unicode"))
 	end
-	assert(pose[2]:find("━━━o━━━╮", 1, true), "unicode lookout needs a palm and bent elbow above the eye")
-	assert(pose[3]:find("•", 1, true) < pose[3]:find("◡", 1, true), "unicode lookout must face left")
-	eq(11, art.width("lookout", "unicode"))
+	assert(pose[4]:find("╭━o╱◉", 1, true), "unicode lookout needs a one-hand visor shading the eye")
+	assert(pose[4]:find("◉", 1, true) < pose[4]:find("◡)", 1, true), "unicode lookout must face left")
+	assert(pose[5]:find("│", 1, true) < pose[5]:find("╰─_", 1, true), "unicode lookout needs a raised forearm")
+	eq(13, art.width("lookout", "unicode"))
 	local ascii_pose = art.frame("lookout", 0, false, 0, "ascii")
-	assert(ascii_pose[2]:find("___o___)", 1, true), "ascii lookout needs palm and bent elbow")
-	assert(ascii_pose[3]:find("o", 1, true) < ascii_pose[3]:find("@", 1, true), "ascii lookout must face left")
+	assert(ascii_pose[2]:find(",--o/o@)", 1, true), "ascii lookout needs a one-hand visor shading the eye")
+	assert(ascii_pose[2]:find("o", 1, true) < ascii_pose[2]:find("@", 1, true), "ascii lookout must face left")
 end)
 
 test("insert and replace hide the actor, escape restores it, and idle stops frame jobs", function()
@@ -484,19 +488,30 @@ end)
 
 test("Wukong has a left-facing muzzle and ears, with fiery-eye rays only to the left", function()
 	local art = require("sparks.wukong_art")
-	-- Unicode (default)
+	-- Unicode (default): left-facing side profile with curved inverted-八 plumes and both staff tips
 	local idle = art.frame("idle", 0, false, 0, "unicode")
-	assert(idle[3]:find("╰─_", 1, true), "unicode rounded muzzle must project left")
-	local eye, ear = idle[2]:find("•", 1, true), idle[2]:find("◡", 1, true)
-	assert(eye and ear and eye < ear, "the visible eye must be left of the monkey ear")
+	assert(idle[1]:find("╭╮     ╭╮", 1, true), "unicode curved inverted-八 plume tips must arch outward")
+	assert(idle[2]:find("╰╮   ╭╯", 1, true), "unicode curved inverted-八 plume stems must rise from the crown")
+	assert(idle[3]:find("╭═╩═╮╱", 1, true), "unicode upper-back staff tip must be visible")
+	assert(idle[4]:find("◡)╱", 1, true), "unicode upper-back staff shaft must connect directly below tip")
+	assert(idle[7]:find("╱╭╯┻╰╮", 1, true), "unicode lower-front staff tip must be visible")
+	local top_tip = vim.fn.strchars(idle[3]:sub(1, assert(vim.fn.stridx(idle[3], "╮╱")))) + 1
+	local mid_tip = vim.fn.strchars(idle[4]:sub(1, assert(vim.fn.stridx(idle[4], ")╱")))) + 1
+	local bot_tip = vim.fn.strchars(idle[7]:sub(1, assert(vim.fn.stridx(idle[7], "╱"))))
+	eq(top_tip - 1, mid_tip)
+	eq(top_tip - 4, bot_tip)
+	assert(idle[8]:find("     ╱ ╲", 1, true), "unicode legs row must stay clean without a third leg")
+	assert(idle[5]:find("╰─_", 1, true), "unicode left-facing monkey snout must be present")
+	local eye, ear = idle[4]:find("◉", 1, true), idle[4]:find("◡)", 1, true)
+	assert(eye and ear and eye < ear, "the fiery eye must be left of the side-profile monkey ear")
 	for phase = 0, 3 do
 		local search = art.frame("search", phase, false, 0, "unicode")
-		local pupil = assert(search[2]:find("✦", 1, true))
-		local ray = search[2]:find("━", 1, true)
+		local pupil = assert(search[4]:find("✦", 1, true))
+		local ray = search[4]:find("━", 1, true)
 		if ray then
 			assert(ray < pupil, "unicode fiery-eye rays face right")
 		end
-		assert(not search[2]:sub(pupil + 1):find("━", 1, true))
+		assert(not search[4]:sub(pupil + 1):find("━", 1, true))
 	end
 	-- ASCII fallback
 	local ascii_idle = art.frame("idle", 0, false, 0, "ascii")
@@ -537,13 +552,16 @@ test("effect expansion keeps the body anchored and all Unicode/ASCII poses withi
 	}
 	for _, style in ipairs({ "unicode", "ascii" }) do
 		local crown_char = style == "unicode" and "╭" or "."
+		local crown_row = style == "unicode" and 3 or 1
+		local max_h = style == "unicode" and 8 or 6
+		local max_w = style == "unicode" and 13 or 11
 		local idle = art.frame("idle", 0, false, 0, style)
-		local crown = assert(vim.fn.stridx(idle[1], crown_char))
-		local crown_col = vim.fn.strchars(idle[1]:sub(1, crown))
+		local crown = assert(vim.fn.stridx(idle[crown_row], crown_char))
+		local crown_col = vim.fn.strchars(idle[crown_row]:sub(1, crown))
 		for _, kind in ipairs(all_kinds) do
 			for phase = 0, (art.phases(kind) or 4) - 1 do
 				local lines, masks = art.frame_with_masks(kind, phase, false, 0, style)
-				assert(#lines <= 6 and art.width(kind, style) <= 11)
+				assert(#lines <= max_h and art.width(kind, style) <= max_w)
 				for idx, line in ipairs(lines) do
 					local display_w = vim.fn.strdisplaywidth(line)
 					assert(display_w <= art.width(kind, style), style .. " " .. kind .. " row " .. idx .. " too wide")
@@ -555,8 +573,8 @@ test("effect expansion keeps the body anchored and all Unicode/ASCII poses withi
 						assert(not line:find("[^\032-\126]"))
 					end
 				end
-				local band = assert(vim.fn.stridx(lines[1], crown_char))
-				local band_col = vim.fn.strchars(lines[1]:sub(1, band))
+				local band = assert(vim.fn.stridx(lines[crown_row], crown_char))
+				local band_col = vim.fn.strchars(lines[crown_row]:sub(1, band))
 				eq(crown_col - art.body_width_for(style), band_col - art.width(kind, style))
 			end
 		end
@@ -564,13 +582,13 @@ test("effect expansion keeps the body anchored and all Unicode/ASCII poses withi
 	local actor = require("sparks.wukong")
 	actor.refresh()
 	local idle = art.frame("idle", 0, false, 0, "unicode")
-	local base_crown = vim.fn.strchars(idle[1]:sub(1, vim.fn.stridx(idle[1], "╭")))
+	local base_crown = vim.fn.strchars(idle[3]:sub(1, vim.fn.stridx(idle[3], "╭")))
 	local base = assert(state().surfaces.actor).col + base_crown
 	for _, kind in ipairs({ "search", "cloud", "staff", "vault", "sweep", "reverse", "stow", "twirl" }) do
 		assert(sparks.wukong_action(kind))
 		actor.refresh()
 		local lines = art.frame(kind, 0, false, 0, "unicode")
-		local col = vim.fn.strchars(lines[1]:sub(1, vim.fn.stridx(lines[1], "╭")))
+		local col = vim.fn.strchars(lines[3]:sub(1, vim.fn.stridx(lines[3], "╭")))
 		eq(base, assert(state().surfaces.actor).col + col)
 	end
 end)
@@ -629,7 +647,9 @@ test("counted dd merges one sweep while failed edits, undo without history, and 
 	keys("2dd")
 	eq("sweep", state().action)
 	eq(98, api.nvim_buf_line_count(0))
-	vim.wait(450)
+	assert(vim.wait(700, function()
+		return state().action == "idle"
+	end))
 	vim.cmd("enew!") -- A fresh buffer has no undo history.
 	keys("u")
 	eq("idle", state().action)
@@ -801,10 +821,12 @@ test("all staff openings share a diagonal shaft and fixed grip, while the embrac
 		local slash = style == "unicode" and "╲" or "\\"
 		for _, kind in ipairs({ "staff", "vault", "sweep", "reverse", "stow", "sheathe", "twirl" }) do
 			local lines = art.frame(kind, 0, false, 0, style)
+			local h = #lines
+			local span = style == "unicode" and 12 or 10
 			local lower = {
-				vim.fn.strcharpart(lines[4], vim.fn.strchars(lines[4]) - 10),
-				vim.fn.strcharpart(lines[5], vim.fn.strchars(lines[5]) - 10),
-				vim.fn.strcharpart(lines[6], vim.fn.strchars(lines[6]) - 10),
+				vim.fn.strcharpart(lines[h - 2], vim.fn.strchars(lines[h - 2]) - span),
+				vim.fn.strcharpart(lines[h - 1], vim.fn.strchars(lines[h - 1]) - span),
+				vim.fn.strcharpart(lines[h], vim.fn.strchars(lines[h]) - span),
 			}
 			if ready then
 				eq(ready, lower)
@@ -818,7 +840,7 @@ test("all staff openings share a diagonal shaft and fixed grip, while the embrac
 			eq(lines, art.frame(kind, 0, true, 0, style))
 		end
 		if style == "unicode" then
-			assert(art.frame("embrace", 0, false, 0, style)[5]:find("═━━o━━o", 1, true))
+			assert(art.frame("embrace", 0, false, 0, style)[7]:find("═━━o━━o", 1, true))
 		else
 			assert(art.frame("embrace", 0, false, 0, style)[5]:find("====o==o", 1, true))
 		end
@@ -872,7 +894,13 @@ test("new navigation keys, tracking modes, col_offset, per-char colors, and prev
 	for _, mark in ipairs(marks) do
 		hls[mark[4].virt_text[1][2]] = true
 	end
-	assert(hls.SparksWukongGold and hls.SparksWukongFace and hls.SparksWukongFur and hls.SparksWukongEyes)
+	assert(
+		hls.SparksWukongGold
+			and hls.SparksWukongCrown
+			and hls.SparksWukongFace
+			and hls.SparksWukongFur
+			and hls.SparksWukongEyes
+	)
 
 	-- Verify SparksWukong preview starts cleanly
 	vim.cmd("SparksWukong preview")
@@ -899,7 +927,7 @@ test("a real terminal displays lookout, climbing, downward strike, twirl, revers
 		"tests/minimal_init.lua",
 		"-i",
 		"NONE",
-		"+lua require('sparks').setup({show_on_insert=false,wukong={rest={enabled=false}}})",
+		"+lua require('sparks').setup({show_on_insert=false,wukong={style='unicode',rest={enabled=false}}})",
 		"+lua vim.api.nvim_buf_set_lines(0,0,-1,false,vim.fn['repeat']({'alpha beta'},100))",
 	})
 	local function screen()
@@ -908,14 +936,14 @@ test("a real terminal displays lookout, climbing, downward strike, twirl, revers
 	local ok, err = pcall(function()
 		assert(
 			vim.wait(2000, function()
-				return screen():find("╭═ˇ═╮", 1, true)
+				return screen():find("╭═╩═╮", 1, true)
 			end),
 			"child actor did not appear"
 		)
 		api.nvim_chan_send(job, "/needle")
 		assert(
 			vim.wait(1500, function()
-				return screen():find("━━━o━━━╮", 1, true)
+				return screen():find("╭━o╱◉", 1, true)
 			end),
 			"terminal still shows the idle pose"
 		)
@@ -926,17 +954,17 @@ test("a real terminal displays lookout, climbing, downward strike, twirl, revers
 			end),
 			"query editing was interrupted"
 		)
-		assert(screen():find("━━━o━━━╮", 1, true), "query edit lost the lookout pose")
+		assert(screen():find("╭━o╱◉", 1, true), "query edit lost the lookout pose")
 		api.nvim_chan_send(job, "\027")
 		assert(
 			vim.wait(500, function()
-				return not screen():find("━━━o━━━╮", 1, true)
+				return not screen():find("╭━o╱◉", 1, true)
 			end),
 			"canceled search kept the lookout"
 		)
 		api.nvim_chan_send(job, "5j")
 		assert(not vim.wait(220, function()
-			return screen():find("╲o─╱┃o", 1, true) ~= nil
+			return screen():find("╲o╯┻╰╮", 1, true) ~= nil
 		end), "counted motion displayed a staff")
 		api.nvim_chan_send(job, "dd")
 		assert(
@@ -948,40 +976,40 @@ test("a real terminal displays lookout, climbing, downward strike, twirl, revers
 		api.nvim_chan_send(job, "u")
 		assert(
 			vim.wait(500, function()
-				return screen():find("◂═════╱┃o", 1, true)
+				return screen():find("◂═════╯┻╰╮", 1, true)
 			end),
 			"terminal missed the reverse spin"
 		)
 		api.nvim_chan_send(job, "3yy")
 		assert(
 			vim.wait(500, function()
-				return screen():find("═━━o━━o╱┃o", 1, true)
+				return screen():find("═━━o━━o╯┻╰╮", 1, true)
 			end),
 			"terminal missed the staff twirl"
 		)
 		vim.wait(400)
 		assert(
 			vim.wait(350, function()
-				return screen():find("═━━o━━o╱┃o", 1, true)
+				return screen():find("═━━o━━o╯┻╰╮", 1, true)
 			end),
 			"counted yank did not keep spinning"
 		)
 		assert(
 			vim.wait(1200, function()
-				return screen():find("═━━o━━o━═┃", 1, true)
+				return screen():find("═━━o━━o━═╮", 1, true)
 			end),
 			"terminal missed the embraced staff"
 		)
 		api.nvim_chan_send(job, ":silent write! " .. vim.fn.fnameescape(path) .. "\r")
 		assert(
 			vim.wait(1000, function()
-				return screen():find("╱ •─◡o", 1, true)
+				return screen():find("╱◉ ─◡o", 1, true)
 			end),
 			"terminal missed the needle entering the ear"
 		)
 		assert(
 			vim.wait(500, function()
-				return screen():find("o><o┃", 1, true)
+				return screen():find("o><o╮", 1, true)
 			end),
 			"terminal missed the clap after saving"
 		)

@@ -4,6 +4,7 @@ local namespace = api.nvim_create_namespace("sparks.nvim")
 local particle_highlights = {}
 local particle_highlight_count = 0
 local content_caches = {}
+local occupied_cache = nil
 
 M.state = {
 	buf = nil,
@@ -16,6 +17,7 @@ M.state = {
 	target_width = 0,
 	target_height = 0,
 	placement_signature = nil,
+	winblend = nil,
 }
 
 local function particle_highlight(group, opacity)
@@ -153,6 +155,8 @@ function M.create(config)
 		api.nvim_set_option_value("bufhidden", "wipe", { buf = M.state.buf })
 		api.nvim_set_option_value("buftype", "nofile", { buf = M.state.buf })
 		api.nvim_set_option_value("swapfile", false, { buf = M.state.buf })
+		api.nvim_set_option_value("undofile", false, { buf = M.state.buf })
+		api.nvim_set_option_value("undolevels", -1, { buf = M.state.buf })
 		api.nvim_set_option_value("modifiable", true, { buf = M.state.buf })
 		local pos = position(config)
 		local zindex = config.render.avoid_completion_menu and 40 or 150
@@ -175,6 +179,8 @@ function M.create(config)
 			noautocmd = true,
 			zindex = zindex,
 		})
+		M.state.placement_signature = table.concat({ M.state.target_win, width, height, pos.row, pos.col }, ":")
+		M.state.winblend = nil
 		local background = config.render.transparent and "SparksTransparentFloat" or "SparksFloat"
 		api.nvim_set_option_value(
 			"winhl",
@@ -205,7 +211,11 @@ function M.create(config)
 			M.state.placement_signature = signature
 		end
 	end
-	api.nvim_set_option_value("winblend", config.render.transparent and 100 or config.winblend, { win = M.state.win })
+	local blend = config.render.transparent and 100 or config.winblend
+	if M.state.winblend ~= blend then
+		api.nvim_set_option_value("winblend", blend, { win = M.state.win })
+		M.state.winblend = blend
+	end
 	return width, height
 end
 
@@ -307,6 +317,7 @@ function M.clear_cache(win)
 	else
 		content_caches = {}
 	end
+	occupied_cache = nil
 end
 
 function M.occupied_cells()
@@ -314,17 +325,90 @@ function M.occupied_cells()
 	if not win or not api.nvim_win_is_valid(win) then
 		return {}
 	end
-	local cells = M.content_cells(win)
+	local buf = api.nvim_win_get_buf(win)
 	local absolute = vim.fn.win_screenpos(win)
 	local pos = position(require("sparks.config").options)
+	local view = api.nvim_win_call(win, vim.fn.winsaveview)
+	local wrapped = vim.wo[win].wrap
+	local signature = table.concat({
+		win,
+		buf,
+		absolute[1],
+		absolute[2],
+		api.nvim_buf_get_changedtick(buf),
+		view.topline,
+		view.leftcol,
+		view.skipcol or 0,
+		pos.row,
+		pos.col,
+		M.state.width,
+		M.state.height,
+		wrapped and 1 or 0,
+	}, ":")
+	if occupied_cache and occupied_cache.signature == signature then
+		return occupied_cache.occupied
+	end
+
+	local top_screen = absolute[1] + pos.row
+	local bottom_screen = top_screen + M.state.height - 1
+	local left_screen = absolute[2] + pos.col
+	local right_screen = left_screen + M.state.width - 1
 	local occupied = {}
 	for y = 1, M.state.height do
-		local source = cells[absolute[1] + pos.row + y - 1]
 		occupied[y] = {}
-		for x = 1, M.state.width do
-			occupied[y][x] = source and source[absolute[2] + pos.col + x - 1] or nil
+	end
+
+	local line_count = api.nvim_buf_line_count(buf)
+	local win_last = api.nvim_win_call(win, function()
+		return vim.fn.line("w$")
+	end)
+	local first_row = view.topline
+	local last_row = math.min(win_last, line_count)
+	local textoff = (vim.fn.getwininfo(win)[1] or {}).textoff or 0
+
+	if first_row <= last_row then
+		local buf_lines = api.nvim_buf_get_lines(buf, first_row - 1, last_row, false)
+		local limit = M.state.width * M.state.height * 2
+		for idx, line in ipairs(buf_lines) do
+			if line ~= "" and line:find("%S") then
+				local row = first_row + idx - 1
+				local head = vim.fn.screenpos(win, row, 1)
+				if head.row > bottom_screen then
+					break
+				end
+				if head.row > 0 and (wrapped or head.row >= top_screen) then
+					local byte = 1
+					if not wrapped then
+						local start_vcol = view.leftcol + pos.col - textoff
+						if start_vcol > 1 then
+							byte = math.max(1, vim.fn.virtcol2col(win, row, start_vcol))
+						end
+					end
+					local inspected = 0
+					local max_chars = not wrapped and (M.state.width + 4) or limit
+					local text = vim.fn.strcharpart(line:sub(byte), 0, max_chars)
+					for _, char in ipairs(vim.fn.split(text, "\\zs")) do
+						if inspected > max_chars then
+							break
+						end
+						if not char:match("^%s+$") then
+							local cell = vim.fn.screenpos(win, row, byte)
+							if cell.row >= top_screen and cell.row <= bottom_screen then
+								local oy = cell.row - top_screen + 1
+								for col = math.max(cell.col, left_screen), math.min(cell.endcol, right_screen) do
+									occupied[oy][col - left_screen + 1] = true
+								end
+							elseif cell.row > bottom_screen then
+								break
+							end
+						end
+						byte, inspected = byte + #char, inspected + 1
+					end
+				end
+			end
 		end
 	end
+	occupied_cache = { signature = signature, occupied = occupied }
 	return occupied
 end
 
@@ -470,6 +554,7 @@ function M.reset_highlights()
 	particle_highlights = {}
 	particle_highlight_count = 0
 	content_caches = {}
+	occupied_cache = nil
 end
 
 function M.close()
@@ -482,8 +567,10 @@ function M.close()
 	M.state.target_width = 0
 	M.state.target_height = 0
 	M.state.placement_signature = nil
+	M.state.winblend = nil
 	M.state.locked = false
 	content_caches = {}
+	occupied_cache = nil
 end
 
 function M.is_valid()

@@ -153,6 +153,21 @@ local function editing()
 	return api.nvim_get_mode().mode:match("^[iR]") ~= nil
 end
 
+local function is_textlock_error(err)
+	return type(err) == "string" and err:find("E565", 1, true) ~= nil
+end
+
+local function call_ui(fn, ...)
+	local ok, a, b = pcall(fn, ...)
+	if ok then
+		return true, a, b
+	end
+	if is_textlock_error(a) then
+		return false
+	end
+	error(a)
+end
+
 local function start_animation()
 	if state.rendering or not config.options.enabled then
 		return
@@ -161,8 +176,22 @@ local function start_animation()
 		reset_runtime()
 		return
 	end
+	local ok, width, height = call_ui(window.create, config.options)
+	if not ok then
+		if not state.start_pending then
+			state.start_pending = true
+			local generation = state.generation
+			vim.defer_fn(function()
+				if state.generation ~= generation then
+					return
+				end
+				state.start_pending = false
+				start_animation()
+			end, 20)
+		end
+		return
+	end
 	state.rendering = true
-	local width, height = window.create(config.options)
 	particles.resize(width, height)
 	clock.add("particles", function(dt)
 		local target_buf = window.state.target_win
@@ -174,15 +203,24 @@ local function start_animation()
 			or vim.g.sparks_enabled == false
 			or (target_buf and vim.b[target_buf].sparks_enabled == false)
 		then
-			reset_runtime()
+			if not call_ui(reset_runtime) then
+				return
+			end
 			return false
 		end
-		local new_width, new_height = window.check_and_update(config.options)
+		local updated, new_width, new_height = call_ui(window.check_and_update, config.options)
+		if not updated then
+			return
+		end
 		if uv.now() < state.shake_until then
-			window.shake(config.options.shake_intensity, config.options)
+			if not call_ui(window.shake, config.options.shake_intensity, config.options) then
+				return
+			end
 			state.shaking = true
 		elseif state.shaking then
-			window.shake(0, config.options)
+			if not call_ui(window.shake, 0, config.options) then
+				return
+			end
 			state.shaking = false
 		end
 		particles.resize(new_width, new_height)
@@ -194,15 +232,21 @@ local function start_animation()
 			state.combo_count = 0
 		end
 		if not has_particles and not has_overlay_text() then
+			if not call_ui(window.close) then
+				return
+			end
 			close_timer()
-			window.close()
 			return false
+		end
+		if config.options.render.avoid_completion_menu and vim.fn.pumvisible() ~= 0 then
+			call_ui(window.render_grid, {})
+			return
 		end
 		local grid = particles.generate_grid()
 		overlay_text(grid)
 		protect_cursor(grid)
 		window.protect(grid, config.options)
-		window.render_grid(grid)
+		call_ui(window.render_grid, grid)
 	end, reset_runtime)
 end
 

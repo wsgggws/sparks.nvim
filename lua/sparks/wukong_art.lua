@@ -1,14 +1,17 @@
--- Left-facing Sun Wukong with golden circlet, monkey ear, curled tail, and Ruyi Jingu Bang.
+-- Sun Wukong (left-facing side profile): phoenix-wing purple-gold crown with
+-- tall inverted-八 sweeping twin pheasant feathers, fiery eye, projecting
+-- monkey snout, curved ear, back-curled tail, tiger-skin skirt, and Ruyi Jingu Bang.
 -- Supports rich Unicode rendering (default) and a compact pure-ASCII fallback.
 -- All poses share a right-anchored body; effects extend into the space on the left.
-local M = { body_width = 8, height = 6 }
+local M = { body_width = 11, height = 8 }
 
 local palette = {
-	G = "SparksWukongGold", -- golden circlet, staff tips, tiger-skin sash
-	S = "SparksWukongStaff", -- crimson Ruyi Jingu Bang shaft
-	F = "SparksWukongFace", -- peach monkey face & hands
-	B = "SparksWukongFur", -- warm brown fur, ear, curled tail, limbs
-	E = "SparksWukongEyes", -- fiery golden-orange eyes & gaze rays
+	G = "SparksWukongGold", -- golden phoenix-wing rim, staff tips, tiger-skin skirt
+	P = "SparksWukongCrown", -- royal purple-gold crown body (紫金冠)
+	S = "SparksWukongStaff", -- crimson twin pheasant feathers & Ruyi Jingu Bang shaft
+	F = "SparksWukongFace", -- peach monkey brow, snout & hands
+	B = "SparksWukongFur", -- warm brown fur, monkey ear, curled tail, limbs
+	E = "SparksWukongEyes", -- fiery golden-orange eye & gaze rays
 	C = "SparksWukongCloud", -- somersault cloud & strike dust
 }
 
@@ -17,10 +20,7 @@ local function resolve_style(style)
 		return style
 	end
 	local ok, cfg = pcall(require, "sparks.config")
-	if ok and cfg.options and cfg.options.wukong and cfg.options.wukong.style == "ascii" then
-		return "ascii"
-	end
-	return "unicode"
+	return ok and cfg.options and cfg.options.wukong and cfg.options.wukong.style or "unicode"
 end
 
 local function char_count(text)
@@ -36,112 +36,125 @@ local function pad_left(text, mask, target_width)
 	return spaces .. text, spaces .. mask
 end
 
+local function pad_right(text, mask, target_width)
+	local pad = target_width - char_count(text)
+	if pad <= 0 then
+		return text, mask
+	end
+	local spaces = string.rep(" ", pad)
+	return text .. spaces, mask .. spaces
+end
+
 -- ============================================================================
--- Unicode art (body_width = 8, max width = 11, height = 6)
+-- Unicode side-profile art (body_width = 11, max width = 13, height = 8)
 -- ============================================================================
 local unicode_idle = {
-	{ "  ╭═ˇ═╮ ", "  GGGGG " },
-	{ " ╱ • ◡) ", " F E FB " },
-	{ "╰─_  ╱│ ", "FFF  BB " },
-	{ " ╭ ╰─╲┃ ", " B FGBB " },
-	{ " ╰╯ ╱┃o ", " BB GGF " },
-	{ "    ╱ ┃ ", "    B B " },
+	{ "╭╮     ╭╮  ", "SS     SS  " },
+	{ " ╰╮   ╭╯   ", " SS   SS   " },
+	{ "  ╭═╩═╮╱   ", "  GPPPGG   " },
+	{ " ╱◉ ◡)╱    ", " FE FBS    " },
+	{ "╰─_ ╱│     ", "FFF BB     " },
+	{ "   o╱┃╲ ╮  ", "   FBBB B  " },
+	{ "   ╱╭╯┻╰╮╯ ", "   SGGGGGB " },
+	{ "     ╱ ╲   ", "     B B   " },
 }
 
 local unicode_lookout = {
-	{ "     ╭═ˇ═╮ ", "     GGGGG " },
-	{ "  ━━━o━━━╮ ", "  FFBFBBGB " },
-	{ "    ╱ • ◡│ ", "    F E FB " },
-	{ "   ╰─_  ╱│ ", "   FFF  BB " },
-	{ "    ╰╯ ╱┃o ", "    BB GGF " },
-	{ "       ╱ ┃ ", "       B B " },
+	{ "  ╭╮     ╭╮  ", "  SS     SS  " },
+	{ "   ╰╮   ╭╯   ", "   SS   SS   " },
+	{ "    ╭═╩═╮╱   ", "    GPPPGG   " },
+	{ "╭━o╱◉ ◡)╱    ", "BBFFE FBS    " },
+	{ "│ ╰─_ ╱│     ", "B FFF BB     " },
+	{ "╰━━━━━╱┃╲ ╮  ", "BBBBBBBBB B  " },
+	{ "     ╱╭╯┻╰╮╯ ", "     SGGGGGB " },
+	{ "       ╱ ╲   ", "       B B   " },
 }
 
 local unicode_ready = {
-	{ "  ╲    ╱o┃ ", "  G    BFB " },
-	{ "    ╲o─╱┃o ", "    SFBGGF " },
-	{ "      ╲ ╱┃ ", "      G BB " },
+	{ "   ╲  ╱┃o╲   ", "   G  BBFB   " },
+	{ "     ╲o╯┻╰╮  ", "     SFGGGG  " },
+	{ "       ╲╱ ╲  ", "       GB B  " },
 }
 
 local unicode_vertical = {
-	{ "      ┃╱o┃ ", "      GBFB " },
-	{ "      o╱┃o ", "      FSGF " },
-	{ "      ┃ ╱┃ ", "      G BB " },
+	{ "      ┃╱┃o╲  ", "      GBBFB  " },
+	{ "      o╯┻╰╮  ", "      FGGGG  " },
+	{ "      ┃ ╱ ╲  ", "      G B B  " },
 }
 
 local unicode_forward = {
-	{ "       ╱o┃ ", "       BFB " },
-	{ "      o╱┃o ", "      FGGF " },
-	{ "   ·╱   ╱┃ ", "   GS   BB " },
+	{ "       ╱┃o╲  ", "       BBFB  " },
+	{ "      o╯┻╰╮  ", "      FGGGG  " },
+	{ "   ·╱   ╱ ╲  ", "   GS   B B  " },
 }
 
 local unicode_staff_poses = {
 	staff = {
 		unicode_ready,
 		{
-			{ "      ╰─╲┃ ", "      FGBB " },
-			{ "═━━━━═╱┃o ", "GSSSSGGGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "      ╱┃╲    ", "      BBB    " },
+			{ " ═━━━━═╯┻╰╮  ", " GSSSSGGGGG  " },
+			{ "      ╯ ╱ ╲  ", "      B B B  " },
 		},
 		{
-			{ "  ═━━━╱┃o ", "  GSSSGGF " },
-			{ "       ╱┃o ", "       GGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "   ═━━━╱┃o   ", "   GSSSBBF   " },
+			{ "     ╭╯┻╰╮   ", "     GGGGG   " },
+			{ "     ╯ ╱ ╲   ", "     B B B   " },
 		},
 		{
-			{ "      ╰─╲┃ ", "      FGBB " },
-			{ " ·━━━━╱┃o ", " CSSSSGGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "      ╱┃╲    ", "      BBB    " },
+			{ "  ·━━━━╯┻╰╮  ", "  CSSSSGGGG  " },
+			{ "      ╯ ╱ ╲  ", "      B B B  " },
 		},
 	},
 	vault = {
 		unicode_ready,
 		{
-			{ "     ━━━╱o┃", "     GSSBFB" },
-			{ "    ╱   ╱┃ ", "    S   GG " },
-			{ "   ╱   ╰_o)", "   G   BBFB" },
+			{ "     ━━━╱o╲  ", "     GSSBFB  " },
+			{ "    ╱  ╭╯┻╰╮ ", "    S  GGGGG " },
+			{ "   ╱   ╯(_o) ", "   G   BBBFB " },
 		},
 		{
-			{ "      ╰─╲o┃", "      FGBFB" },
-			{ "    ━━(╱_o)", "    GSFBFFB" },
-			{ "   ╱    ╲┃ ", "   G    BB " },
+			{ "      ╱┃╲o   ", "      BBBF   " },
+			{ "    ━━(╯┻╰o) ", "    GSFGGGGF " },
+			{ "   ╱    ╱ ╲  ", "   G    B B  " },
 		},
 		unicode_ready,
 	},
 	sweep = {
 		unicode_ready,
 		{
-			{ "    ━━━╱o┃ ", "    GSSBFB " },
-			{ "═━━━━═╱┃o ", "GSSSSGGGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "    ━━━╱┃o╲  ", "    GSSBBFB  " },
+			{ " ═━━━━═╯┻╰╮  ", " GSSSSGGGGG  " },
+			{ "      ╯ ╱ ╲  ", "      B B B  " },
 		},
 		{
-			{ "      ╱_o┃ ", "      GBFB " },
-			{ "   ·╱╱╱ ╱┃o", "   CSSS GGF" },
-			{ "░╱╱╱╱╱━━╱┃ ", "CGGSSSGGGB " },
+			{ "      ╱_o╲   ", "      GBFB   " },
+			{ "   ·╱╱╱╭╯┻╰╮ ", "   CSSSGGGGG " },
+			{ " ░╱╱╱╱╱━━╱╲  ", " CGGSSSGGGB  " },
 		},
 		{
-			{ "   ·' ╱_o┃ ", "   CC GBFB " },
-			{ " ·░╱╱╱· ╱┃o", " CCSSSC GGF" },
-			{ "░╱╱╱╱╱━━╱┃ ", "CGGSSSGGGB " },
+			{ "   ·' ╱_o╲   ", "   CC GBFB   " },
+			{ " ·░╱╱╱·╭╯┻╰╮ ", " CCSSSCGGGGG " },
+			{ " ░╱╱╱╱╱━━╱╲  ", " CGGSSSGGGB  " },
 		},
 		{
-			{ "      ╰─╲┃ ", "      FGBB " },
-			{ " ·  ░  ╱┃o ", " C  C  GGF " },
-			{ "━━·'━━━ ╱┃ ", "GGCCGGG BB " },
+			{ "      ╱┃╲    ", "      BBB    " },
+			{ " ·  ░  ╭╯┻╰╮ ", " C  C  GGGGG " },
+			{ " ━━·'━━ ╱ ╲  ", " GGCCGG B B  " },
 		},
 		{
-			{ "      ╰─╲┃ ", "      FGBB " },
-			{ "       ╱┃o ", "       GGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "      ╱┃╲    ", "      BBB    " },
+			{ "     ╭╯┻╰╮   ", "     GGGGG   " },
+			{ "     ╯ ╱ ╲   ", "     B B B   " },
 		},
 	},
 	reverse = {
 		unicode_ready,
 		{
-			{ "      ╰─╲┃ ", "      FGBB " },
-			{ "◂═════╱┃o ", "GSSSSSGGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "      ╱┃╲    ", "      BBB    " },
+			{ " ◂═════╯┻╰╮  ", " GSSSSSGGGG  " },
+			{ "      ╯ ╱ ╲  ", "      B B B  " },
 		},
 		unicode_forward,
 		unicode_vertical,
@@ -151,9 +164,9 @@ local unicode_staff_poses = {
 		unicode_vertical,
 		unicode_forward,
 		{
-			{ "      ╰─╲┃ ", "      FGBB " },
-			{ "═━━o━━o╱┃o ", "GSSFGSSGGF " },
-			{ "        ╱┃ ", "        BB " },
+			{ "      ╱┃╲    ", "      BBB    " },
+			{ " ═━━o━━o╯┻╰╮ ", " GSSFGSSGGGG " },
+			{ "      ╯ ╱ ╲  ", "      B B B  " },
 		},
 	},
 }
@@ -162,7 +175,7 @@ local unicode_staff_poses = {
 -- ASCII fallback (body_width = 7, max width = 11, height = 6, pure 0x20-0x7E)
 -- ============================================================================
 local ascii_idle = {
-	{ [[  .===.]], [[  GGGGG]] },
+	{ [[  .===.]], [[  GPPPG]] },
 	{ [[ / o @)]], [[ F E FB]] },
 	{ [[( _   /]], [[FFF   B]] },
 	{ [[ , `-\|]], [[ B FGBB]] },
@@ -171,12 +184,12 @@ local ascii_idle = {
 }
 
 local ascii_lookout = {
-	{ [[      .===.]], [[      GGGGG]] },
-	{ [[   ___o___)]], [[   FFBFBBGB]] },
-	{ [[     / o @|]], [[     F E FB]] },
-	{ [[    ( _   /]], [[    FFF   B]] },
-	{ [[    `- \_/|]], [[    BB GGBB]] },
-	{ [[        /|o]], [[        GGF]] },
+	{ [[      .===.]], [[      GPPPG]] },
+	{ [[   ,--o/o@)]], [[   BBFFFEFB]] },
+	{ [[   |( _  / ]], [[   BFFF  B ]] },
+	{ [[   `--\|   ]], [[   BBBBB   ]] },
+	{ [[      /|o  ]], [[      GGF  ]] },
+	{ [[       /|  ]], [[       BB  ]] },
 }
 
 local ascii_ready = {
@@ -281,17 +294,17 @@ local ascii_staff_poses = {
 }
 
 local widths = {
-	lookout = 11,
-	search = 11,
-	cloud = 11,
-	staff = 11,
-	vault = 11,
-	sweep = 11,
-	reverse = 11,
-	stow = 11,
-	sheathe = 11,
-	twirl = 11,
-	embrace = 11,
+	lookout = 13,
+	search = 13,
+	cloud = 13,
+	staff = 13,
+	vault = 13,
+	sweep = 13,
+	reverse = 13,
+	stow = 13,
+	sheathe = 13,
+	twirl = 13,
+	embrace = 13,
 }
 
 local ascii_widths = {
@@ -322,9 +335,12 @@ function M.body_width_for(style)
 	return resolve_style(style) == "ascii" and 7 or M.body_width
 end
 
+function M.height_for(style)
+	return resolve_style(style) == "ascii" and 6 or M.height
+end
+
 function M.width(kind, style)
-	local resolved = resolve_style(style)
-	if resolved == "ascii" then
+	if resolve_style(style) == "ascii" then
 		return ascii_widths[kind] or 7
 	end
 	return widths[kind] or M.body_width
@@ -335,24 +351,25 @@ function M.phases(kind)
 end
 
 function M.color(kind, row)
-	if kind == "lookout" and (row == 2 or row == 6) then
+	if kind == "lookout" and (row == 3 or row == 7) then
 		return "SparksWukongGold"
 	end
-	if kind == "sweep" and row == 6 then
+	if kind == "sweep" and (row == 7 or row == 8) then
 		return "SparksWukongGold"
 	end
-	if kind == "search" and row == 2 then
+	if kind == "search" and (row == 3 or row == 4) then
 		return "SparksWukongEyes"
 	end
-	if kind == "cloud" and row == 6 then
+	if kind == "cloud" and (row == 7 or row == 8) then
 		return "SparksWukongCloud"
 	end
 	if
-		(kind == "staff" or unicode_staff_poses[kind] or kind == "stow" or kind == "sheathe") and (row == 4 or row == 5)
+		(kind == "staff" or unicode_staff_poses[kind] or kind == "stow" or kind == "sheathe")
+		and (row == 6 or row == 7)
 	then
 		return "SparksWukongGold"
 	end
-	return (row == 1 or row == 5) and "SparksWukongGold" or "SparksWukongFace"
+	return (row == 3 or row == 7) and "SparksWukongGold" or "SparksWukongFace"
 end
 
 local function build_unicode(kind, phase, reduced, direction)
@@ -370,48 +387,62 @@ local function build_unicode(kind, phase, reduced, direction)
 	phase = reduced and 0 or phase % (M.phases(kind) or 4)
 	if kind == "climb" or kind == "word" then
 		local step = direction == 1 and (3 - phase) or phase
-		local r4 = {
-			{ " ╭ ╰─╲┃ ", " B FGBB " },
-			{ " ╭ ╰─╲o ", " B FGBF " },
-			{ " ╰ ╰─╲o ", " B FGBF " },
-			{ " ╭ ╰─╲┃ ", " B FGBB " },
-		}
-		local r5 = {
-			{ " ╰╯ ╱┃o ", " BB GGF " },
-			{ " ╰╯ ╱┃  ", " BB GG  " },
-			{ " ╰╯─╱┃  ", " BBBGG  " },
-			{ " ╰╯─╱┃o ", " BBBGGF " },
+		local r1 = {
+			{ "╭╮     ╭╮  ", "SS     SS  " },
+			{ "~╮     ╭~  ", "SS     SS  " },
+			{ "╭╮     ╭~  ", "SS     SS  " },
+			{ "╭╮     ╭╮  ", "SS     SS  " },
 		}
 		local r6 = {
-			{ "    ╱ ┃ ", "    B B " },
-			{ "   ─╱ ┃ ", "   BB B " },
-			{ "    ╲ ┃ ", "    B B " },
-			{ "    ╱ ┃ ", "    B B " },
+			{ "   o╱┃╲ ╮  ", "   FBBB B  " },
+			{ "  o ╱┃╲ ╰  ", "  F BBB B  " },
+			{ "   ╱┃o╲ ╮  ", "   BBFB B  " },
+			{ "   o╱┃╲ ╮  ", "   FBBB B  " },
 		}
-		lines[4], masks[4] = r4[step + 1][1], r4[step + 1][2]
-		lines[5], masks[5] = r5[step + 1][1], r5[step + 1][2]
+		local r7 = {
+			{ "   ╱╭╯┻╰╮╯ ", "   SGGGGGB " },
+			{ "   ╱╭╯┻╰╮╯ ", "   SGGGGGB " },
+			{ "   ╱╭╯┻╰╮╰ ", "   SGGGGGB " },
+			{ "   ╱╭╯┻╰╮╯ ", "   SGGGGGB " },
+		}
+		local r8 = {
+			{ "     ╱ ╲   ", "     B B   " },
+			{ "     ╱ ┃   ", "     B B   " },
+			{ "     ┃ ╲   ", "     B B   " },
+			{ "     ╱ ╲   ", "     B B   " },
+		}
+		lines[1], masks[1] = r1[step + 1][1], r1[step + 1][2]
 		lines[6], masks[6] = r6[step + 1][1], r6[step + 1][2]
+		lines[7], masks[7] = r7[step + 1][1], r7[step + 1][2]
+		lines[8], masks[8] = r8[step + 1][1], r8[step + 1][2]
 	elseif kind == "cloud" then
-		local r4 = {
-			{ " ╭ ╰─╲o ", " B FGBF " },
-			{ " ╰─╰─╲┃ ", " BBFGBB " },
-			{ " ╭ ╰─╲┃ ", " B FGBB " },
-			{ " ╰ ╰─╲o ", " B FGBF " },
+		local r1 = {
+			{ "╭╮     ╭╮  ", "SS     SS  " },
+			{ "~╮     ╭~  ", "SS     SS  " },
+			{ "╭╮     ╭~  ", "SS     SS  " },
+			{ "~╮     ╭╮  ", "SS     SS  " },
 		}
-		local r5 = {
-			{ " ╰╯ ╱┃  ", " BB GG  " },
-			{ " ╰ (╱_o ", " B GGBF " },
-			{ "   (╱_o ", "   GGBF " },
-			{ " ╰╯─╱┃  ", " BBBGG  " },
+		local r6 = {
+			{ "   o╱┃╲╱╮  ", "   FBBBSB  " },
+			{ "  o╱ ┃╲╱╰  ", "  FB BBSB  " },
+			{ "   o╱┃╲╱╮  ", "   FBBBSB  " },
+			{ "   o╱┃ ╲╮  ", "   FBB BB  " },
 		}
-		lines[4], masks[4] = r4[phase + 1][1], r4[phase + 1][2]
-		lines[5], masks[5] = r5[phase + 1][1], r5[phase + 1][2]
+		local r7 = {
+			{ "   ╱╭╯┻╰╮╯ ", "   SGGGGGB " },
+			{ "  ╱╭╯┻╰╮╯  ", "  SGGGGGB  " },
+			{ "   ╱╭╯┻╰╮╯ ", "   SGGGGGB " },
+			{ "    ╱╭╯┻╰╮ ", "    SGGGGG " },
+		}
+		lines[1], masks[1] = r1[phase + 1][1], r1[phase + 1][2]
+		lines[6], masks[6] = r6[phase + 1][1], r6[phase + 1][2]
+		lines[7], masks[7] = r7[phase + 1][1], r7[phase + 1][2]
 	elseif kind == "top" then
-		lines[4], masks[4] = " ╭ ╰─╲o ", " B FGBF "
-		lines[5], masks[5] = " ╰╯ (┃  ", " BB GG  "
+		lines[6], masks[6] = "  o ╱┃╲o╮  ", "  F BBBFB  "
+		lines[7], masks[7] = "   ╱╭╯┻╰╮╯ ", "   SGGGGGB "
 	elseif kind == "bottom" or kind == "land" then
-		lines[5], masks[5] = " ╰╯─╱┃o ", " BBBGGF "
-		lines[6], masks[6] = "  (━━╱┃ ", "  BGGGB "
+		lines[7], masks[7] = "   ╱╭╯┻╰╮╯ ", "   SGGGGGB "
+		lines[8], masks[8] = "    ╰━━╱╲  ", "    BGGGB  "
 	end
 
 	local width = M.width(kind, "unicode")
@@ -422,70 +453,78 @@ local function build_unicode(kind, phase, reduced, direction)
 		masks[row] = padding .. masks[row]
 	end
 
+	local is_staff = unicode_staff_poses[kind] ~= nil or kind == "stow" or kind == "sheathe" or kind == "embrace"
+	if is_staff then
+		-- Staff is drawn in hand instead of tucked behind the shoulder.
+		lines[3], masks[3] = padding .. "  ╭═╩═╮    ", padding .. "  GPPPG    "
+		lines[4], masks[4] = padding .. " ╱◉ ◡)     ", padding .. " FE FB     "
+		lines[5], masks[5] = padding .. "╰─_ ╱│     ", padding .. "FFF BB     "
+	end
+
 	local lower = unicode_staff_poses[kind] and unicode_staff_poses[kind][phase + 1]
 		or ((kind == "stow" or kind == "sheathe") and phase == 0 and unicode_ready)
 
 	if kind == "embrace" then
-		lines[4], masks[4] = pad_left("     ╭──╲┃ ", "     BFFBB ", width)
-		lines[5], masks[5] = "═━━o━━o━═┃ ", "GSSFSSFGGF "
-		lines[6], masks[6] = pad_left("       ╱ ┃ ", "       B B ", width)
+		lines[6], masks[6] = pad_right("      ╱┃╲  ", "      BBB  ", width)
+		lines[7], masks[7] = pad_right(" ═━━o━━o━═╮", " GSSFSSFGGF", width)
+		lines[8], masks[8] = pad_right("      ╯ ╱ ╲", "      B B B", width)
 	elseif lower then
 		for index, pair in ipairs(lower) do
-			lines[index + 3], masks[index + 3] = pad_left(pair[1], pair[2], width)
+			lines[index + 5], masks[index + 5] = pad_right(pair[1], pair[2], width)
 		end
 	elseif kind == "stow" or kind == "sheathe" then
 		local step = kind == "sheathe" and ({ 0, 3, 4 })[phase + 1] or phase
 		if step == 1 then
-			lines[5], masks[5] = pad_left(unicode_ready[2][1], unicode_ready[2][2], width)
-			lines[6], masks[6] = pad_left(unicode_ready[3][1], unicode_ready[3][2], width)
+			lines[7], masks[7] = pad_right(unicode_ready[2][1], unicode_ready[2][2], width)
+			lines[8], masks[8] = pad_right(unicode_ready[3][1], unicode_ready[3][2], width)
 		elseif step == 2 then
-			lines[4], masks[4] = pad_left("     ╲o─╱┃ ", "     GFBFB ", width)
+			lines[6], masks[6] = pad_right("     ╲o─╱┃ ", "     GFBBB ", width)
 		elseif step == 3 then
-			lines[3], masks[3] = padding .. "╰─_ ╲o╱ ", padding .. "FFF GFG "
+			lines[5], masks[5] = padding .. "╰─_ ╱│o    ", padding .. "FFF BBG    "
 		elseif step == 4 then
-			lines[2], masks[2] = padding .. " ╱ •─◡o ", padding .. " F EGBF "
+			lines[4], masks[4] = padding .. " ╱◉ ─◡o    ", padding .. " FE GFF    "
 		elseif step == 5 then
-			lines[2], masks[2] = padding .. " ╱ • ◡o ", padding .. " F E FBF"
-			masks[2] = padding .. " F E FB "
+			lines[4], masks[4] = padding .. " ╱◉ ◡)o    ", padding .. " FE FBF    "
 		elseif step == 6 then
-			lines[5], masks[5] = pad_left("     o><o┃ ", "     FGGFB ", width)
+			lines[7], masks[7] = pad_right("     o><o╮ ", "     FGGFB ", width)
 		else
-			lines[5], masks[5] = pad_left("    o╱ ╲o┃ ", "    FG GFB ", width)
+			lines[7], masks[7] = pad_right("    o╱ ╲o╮ ", "    FG GFB ", width)
 		end
 	elseif kind == "search" then
-		-- Replace the eye with a bright fiery glyph and cast rays strictly to the left.
-		local chars = vim.fn.split(lines[2], "\\zs")
-		local mchars = vim.fn.split(masks[2], "\\zs")
-		local pupil
+		-- Replace eye with a fiery star and cast golden-red rays strictly to the left.
+		local chars = vim.fn.split(lines[4], "\\zs")
+		local mchars = vim.fn.split(masks[4], "\\zs")
+		local first_eye
 		for i, c in ipairs(chars) do
-			if c == "•" then
+			if c == "◉" then
 				chars[i] = "✦"
 				mchars[i] = "E"
-				pupil = i
-				break
+				if not first_eye then
+					first_eye = i
+				end
 			end
 		end
-		if pupil and not reduced then
-			local length = ({ 2, 4, 6, 3 })[phase + 1]
-			local start = math.max(1, pupil - length)
+		if first_eye and not reduced then
+			local length = ({ 2, 4, 5, 3 })[phase + 1]
+			local start = math.max(1, first_eye - length)
 			chars[start] = "◂"
 			mchars[start] = "E"
-			for i = start + 1, pupil - 1 do
+			for i = start + 1, first_eye - 1 do
 				chars[i] = "━"
 				mchars[i] = "E"
 			end
 		end
-		lines[2] = table.concat(chars)
-		masks[2] = table.concat(mchars)
+		lines[4] = table.concat(chars)
+		masks[4] = table.concat(mchars)
 	elseif kind == "cloud" then
 		local clouds = {
-			{ "╭(◡◡)╮ ", "CCCCCC " },
-			{ "~(◡◡◡)~ ", "CCCCCCC " },
-			{ "·(◡◡◡)~ ", "CCCCCCC " },
-			{ "~(◡◡)·· ", "CCCCCCC " },
+			{ "   ╭(◡◡)╮    ", "   CCCCCC    " },
+			{ "  ~(◡◡◡)~    ", "  CCCCCCC    " },
+			{ "  ·(◡◡◡)~    ", "  CCCCCCC    " },
+			{ "  ~(◡◡)··    ", "  CCCCCCC    " },
 		}
 		local c = clouds[phase + 1]
-		lines[6], masks[6] = pad_left(c[1], c[2], width)
+		lines[8], masks[8] = pad_right(c[1], c[2], width)
 	end
 	return lines, masks
 end
@@ -551,7 +590,7 @@ local function build_ascii(kind, phase, reduced, direction)
 
 	local width = M.width(kind, "ascii")
 	local padding = string.rep(" ", width - 7)
-	for row = 1, M.height do
+	for row = 1, 6 do
 		lines[row] = padding .. lines[row]
 		masks[row] = padding .. masks[row]
 	end
@@ -610,8 +649,7 @@ local function build_ascii(kind, phase, reduced, direction)
 end
 
 function M.frame_with_masks(kind, phase, reduced, direction, style)
-	local resolved = resolve_style(style)
-	if resolved == "ascii" then
+	if resolve_style(style) == "ascii" then
 		return build_ascii(kind, phase, reduced, direction)
 	end
 	return build_unicode(kind, phase, reduced, direction)

@@ -16,6 +16,11 @@ function M.setup_highlights(force)
 	api.nvim_set_hl(0, "SparksWukongGold", { fg = light and 0x996500 or 0xf2c14e, bg = "NONE", bold = true, blend = 0 })
 	api.nvim_set_hl(
 		0,
+		"SparksWukongCrown",
+		{ fg = light and 0x7b2cbf or 0xc77dff, bg = "NONE", bold = true, blend = 0 }
+	)
+	api.nvim_set_hl(
+		0,
 		"SparksWukongStaff",
 		{ fg = light and 0xa6261b or 0xe05245, bg = "NONE", bold = true, blend = 0 }
 	)
@@ -113,9 +118,10 @@ function M.draw(id, placement, items, blocked)
 		local buf = api.nvim_create_buf(false, true)
 		vim.bo[buf].bufhidden = "wipe"
 		vim.b[buf].sparks_wukong = true
-		local width = math.max(11, placement.width)
+		local width = math.max(13, placement.width)
+		local height = math.max(8, placement.height)
 		local lines = {}
-		for row = 1, placement.height do
+		for row = 1, height do
 			lines[row] = string.rep(" ", width)
 		end
 		api.nvim_buf_set_lines(buf, 0, -1, false, lines)
@@ -124,7 +130,7 @@ function M.draw(id, placement, items, blocked)
 			buf = buf,
 			win = api.nvim_open_win(buf, false, placement),
 			width = width,
-			height = placement.height,
+			height = height,
 			placement_sig = nil,
 			render_sig = nil,
 		}

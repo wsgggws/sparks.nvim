@@ -9,11 +9,34 @@ local view = require("sparks.wukong_view")
 local rest = require("sparks.wukong_rest")
 local locations = {}
 local saves = {}
-local group, running, scheduled, transition, tween, settle, last_win
+local group, running, scheduled, transition, tween, settle, last_win, rest_kick
 local generation, last_input = 0, -math.huge
 local last_skill = {}
 local current_action = "idle"
 local vertical_margin = 3
+
+local function cancel_rest_kick()
+	if rest_kick then
+		rest_kick:stop()
+		rest_kick:close()
+		rest_kick = nil
+	end
+end
+
+local function tracked_position(win)
+	local track = config.options.wukong.track
+	if track == "file" then
+		local buf = api.nvim_win_get_buf(win)
+		local total = math.max(1, api.nvim_buf_line_count(buf) - 1)
+		local row = api.nvim_win_get_cursor(win)[1]
+		return math.max(0, math.min(1, (row - 1) / total))
+	elseif track == "cursor" then
+		local height = math.max(1, api.nvim_win_get_height(win) - 1)
+		local line = win == api.nvim_get_current_win() and vim.fn.winline() or api.nvim_win_call(win, vim.fn.winline)
+		return math.max(0, math.min(1, (line - 1) / height))
+	end
+	return nil
+end
 
 local function travel(win)
 	return math.max(0, api.nvim_win_get_height(win) - art.height - 2 * vertical_margin)
@@ -145,9 +168,11 @@ function M.refresh()
 	elseif sequence and phases then
 		phase = math.min(phases - 1, math.floor((now - sequence.started) / sequence.duration * phases))
 	end
-	local lines = art.frame(kind, phase, config.options.wukong.reduced_motion, tween and tween.direction or 0)
+	local lines, masks =
+		art.frame_with_masks(kind, phase, config.options.wukong.reduced_motion, tween and tween.direction or 0)
 	if visual or width < 20 then
 		lines = { lines[1], lines[2], lines[3] }
+		masks = { masks[1], masks[2], masks[3] }
 	end
 	local canvas_width = art.width(kind)
 	local visible = canvas_width
@@ -160,26 +185,47 @@ function M.refresh()
 	end
 	if visible <= 0 or (editing and not transition) then
 		view.close("actor")
-		return
+		return true
+	end
+	if not tween and not looking then
+		local tracked = tracked_position(win)
+		if tracked ~= nil then
+			locations[win] = tracked
+		end
+	end
+	local col_offset = config.options.wukong.col_offset or 0
+	if width - col_offset < 12 then
+		col_offset = 0
 	end
 	local y = vertical_margin + math.floor(location(win) * travel(win) + 0.5)
+	local col = math.max(0, width - visible - col_offset)
 	local items = {}
 	for row, line in ipairs(lines) do
+		local text = visible < canvas_width and vim.fn.strcharpart(line, 0, visible) or line
+		local mask = masks[row] and (visible < canvas_width and masks[row]:sub(1, visible) or masks[row])
 		items[#items + 1] = {
 			row - 1,
 			0,
-			line:sub(1, visible),
+			text,
 			art.color(kind, row),
+			mask,
 		}
 	end
-	view.draw("actor", {
+	local win_origin = vim.fn.win_screenpos(win)
+	local region = {
+		row = win_origin[1] + y,
+		col = win_origin[2] + col,
+		height = art.height,
+		width = visible,
+	}
+	return view.draw("actor", {
 		relative = "win",
 		win = win,
 		row = y,
-		col = width - visible,
+		col = col,
 		width = visible,
 		height = art.height,
-	}, items, view.obstacles())
+	}, items, view.obstacles(region))
 end
 
 local function request()
@@ -191,10 +237,10 @@ local function request()
 	vim.schedule(function()
 		if owner == generation then
 			scheduled = false
-			M.refresh()
+			local changed = M.refresh()
 			-- Command-line input otherwise repaints only the prompt, leaving the
 			-- old float visible even though its extmarks already contain the pose.
-			if api.nvim_get_mode().mode == "c" then
+			if changed and api.nvim_get_mode().mode == "c" and actions.searching() then
 				vim.cmd("redraw")
 			end
 		end
@@ -289,6 +335,11 @@ function M.action(event)
 		target = (api.nvim_win_get_cursor(win)[1] - 1) / math.max(1, api.nvim_buf_line_count(0) - 1)
 	elseif type(event.target) == "number" then
 		target = event.target
+	else
+		local tracked = tracked_position(win)
+		if tracked ~= nil then
+			target = tracked
+		end
 	end
 	target = math.max(0, math.min(1, target))
 	local cooldown = kind == "search" and 180 or 0
@@ -319,8 +370,44 @@ end
 
 function M.input()
 	last_input = uv.now()
+	clock.cancel("wukong.preview")
 	rest.input()
 	request()
+end
+
+function M.preview()
+	if not allowed() then
+		vim.notify("sparks.nvim: Wukong is inactive in this window", vim.log.levels.INFO)
+		return false
+	end
+	local steps = {
+		{ kind = "climb", direction = -1, label = "climb up" },
+		{ kind = "word", direction = 1, label = "word leap" },
+		{ kind = "search", direction = 0, label = "fiery eyes" },
+		{ kind = "cloud", target = 0, label = "somersault cloud" },
+		{ kind = "staff", direction = 1, label = "staff thrust" },
+		{ kind = "sweep", direction = 0, label = "staff sweep (dd)" },
+		{ kind = "reverse", direction = 0, label = "reverse spin (u)" },
+		{ kind = "twirl", direction = 0, count = 2, label = "staff twirl (yy)" },
+		{ kind = "stow", direction = 0, label = "stow into ear (:w)" },
+	}
+	local index, next_at, owner = 1, 0, generation
+	clock.add("wukong.preview", function(_, elapsed)
+		if owner ~= generation or not allowed() or api.nvim_get_mode().mode ~= "n" then
+			return false
+		end
+		if elapsed >= next_at then
+			local step = steps[index]
+			if not step then
+				return false
+			end
+			M.action(step)
+			index = index + 1
+			next_at = elapsed + (step.kind == "twirl" and 1.1 or (step.kind == "stow" and 0.9 or 0.65))
+		end
+		return index <= #steps
+	end)
+	return true
 end
 
 function M.status()
@@ -340,9 +427,11 @@ function M.close()
 	running, scheduled, tween, settle, transition, last_win = false, false, nil, nil, nil, nil
 	current_action = "idle"
 	saves = {}
+	cancel_rest_kick()
 	actions.close()
 	rest.close()
 	clock.cancel("wukong.body")
+	clock.cancel("wukong.preview")
 	view.close_all()
 	if group then
 		pcall(api.nvim_del_augroup_by_id, group)
@@ -355,6 +444,7 @@ function M.setup()
 	if not config.options.enabled or not config.options.wukong.enabled then
 		return
 	end
+	view.setup_highlights(true)
 	running, last_input, last_skill = true, uv.now() - 1000, {}
 	for win in pairs(locations) do
 		if not api.nvim_win_is_valid(win) then
@@ -417,9 +507,39 @@ function M.setup()
 			elseif change.new_mode == "n" and change.old_mode:match("^[iR]") then
 				transition = { kind = "show", started = uv.now(), duration = 140 }
 				animate()
+				if rest.status().pending then
+					cancel_rest_kick()
+					local owner = generation
+					rest_kick = uv.new_timer()
+					rest_kick:start(
+						350,
+						0,
+						vim.schedule_wrap(function()
+							cancel_rest_kick()
+							if owner == generation then
+								rest.check()
+							end
+						end)
+					)
+				end
 			else
 				transition = nil
 			end
+			request()
+		end,
+	})
+	api.nvim_create_autocmd("ColorScheme", {
+		group = group,
+		callback = function()
+			view.reset_highlights()
+			request()
+		end,
+	})
+	api.nvim_create_autocmd("OptionSet", {
+		group = group,
+		pattern = "background",
+		callback = function()
+			view.reset_highlights()
 			request()
 		end,
 	})
@@ -432,7 +552,6 @@ function M.setup()
 		"BufEnter",
 		"VimResized",
 		"WinResized",
-		"ColorScheme",
 		"CompleteChanged",
 		"CmdlineEnter",
 		"CmdlineChanged",
@@ -443,6 +562,7 @@ function M.setup()
 		callback = function(args)
 			local win = tonumber(args.match)
 			locations[win] = nil
+			require("sparks.window").clear_cache(win)
 			if api.nvim_win_is_valid(win) and vim.b[api.nvim_win_get_buf(win)].sparks_wukong then
 				return
 			end

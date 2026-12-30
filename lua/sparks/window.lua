@@ -3,7 +3,7 @@ local api = vim.api
 local namespace = api.nvim_create_namespace("sparks.nvim")
 local particle_highlights = {}
 local particle_highlight_count = 0
-local content_cache
+local content_caches = {}
 
 M.state = {
 	buf = nil,
@@ -246,6 +246,7 @@ function M.content_cells(win)
 	local width, height = target_dimensions(win)
 	local absolute = vim.fn.win_screenpos(win)
 	local view = api.nvim_win_call(win, vim.fn.winsaveview)
+	local wrapped = vim.wo[win].wrap
 	local signature = table.concat({
 		win,
 		buf,
@@ -257,38 +258,55 @@ function M.content_cells(win)
 		view.skipcol or 0,
 		width,
 		height,
-		vim.wo[win].wrap and 1 or 0,
+		wrapped and 1 or 0,
 	}, ":")
-	if not content_cache or content_cache.signature ~= signature then
+	local cached = content_caches[win]
+	if not cached or cached.signature ~= signature then
 		local cells = {}
 		local last = api.nvim_win_call(win, function()
 			return vim.fn.line("w$")
 		end)
-		for row = view.topline, math.min(last, api.nvim_buf_line_count(buf)) do
-			local line = api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
-			local byte = 1
-			if not vim.wo[win].wrap and view.leftcol > 0 then
-				byte = math.max(1, vim.fn.virtcol2col(win, row, view.leftcol + 1))
-			end
-			local inspected = 0
-			local text = vim.fn.strcharpart(line:sub(byte), 0, width * height * 2)
-			for _, char in ipairs(vim.fn.split(text, "\\zs")) do
-				if inspected > width * height * 2 then
-					break
+		local max_row = math.min(last, api.nvim_buf_line_count(buf))
+		local buf_lines = api.nvim_buf_get_lines(buf, view.topline - 1, max_row, false)
+		local limit = width * height * 2
+		for idx, line in ipairs(buf_lines) do
+			if line ~= "" and line:find("%S") then
+				local row = view.topline + idx - 1
+				local byte = 1
+				if not wrapped and view.leftcol > 0 then
+					byte = math.max(1, vim.fn.virtcol2col(win, row, view.leftcol + 1))
 				end
-				local pos = vim.fn.screenpos(win, row, byte)
-				if pos.row > 0 and not char:match("^%s+$") then
-					cells[pos.row] = cells[pos.row] or {}
-					for col = pos.col, pos.endcol do
-						cells[pos.row][col] = true
+				local inspected = 0
+				local text = vim.fn.strcharpart(line:sub(byte), 0, limit)
+				for _, char in ipairs(vim.fn.split(text, "\\zs")) do
+					if inspected > limit then
+						break
 					end
+					if not char:match("^%s+$") then
+						local pos = vim.fn.screenpos(win, row, byte)
+						if pos.row > 0 then
+							cells[pos.row] = cells[pos.row] or {}
+							for col = pos.col, pos.endcol do
+								cells[pos.row][col] = true
+							end
+						end
+					end
+					byte, inspected = byte + #char, inspected + 1
 				end
-				byte, inspected = byte + #char, inspected + 1
 			end
 		end
-		content_cache = { signature = signature, cells = cells }
+		cached = { signature = signature, cells = cells }
+		content_caches[win] = cached
 	end
-	return content_cache.cells
+	return cached.cells
+end
+
+function M.clear_cache(win)
+	if win then
+		content_caches[win] = nil
+	else
+		content_caches = {}
+	end
 end
 
 function M.occupied_cells()
@@ -451,7 +469,7 @@ end
 function M.reset_highlights()
 	particle_highlights = {}
 	particle_highlight_count = 0
-	content_cache = nil
+	content_caches = {}
 end
 
 function M.close()
@@ -465,7 +483,7 @@ function M.close()
 	M.state.target_height = 0
 	M.state.placement_signature = nil
 	M.state.locked = false
-	content_cache = nil
+	content_caches = {}
 end
 
 function M.is_valid()

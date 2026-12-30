@@ -413,12 +413,15 @@ local function setup_input_events(group)
 	end
 	if config.options.show_on_delete then
 		local previous = {}
+		local max_diff_len = 2048
 		local function snapshot()
 			local cursor = api.nvim_win_get_cursor(0)
+			local line = api.nvim_get_current_line()
 			previous = {
 				changedtick = vim.b.changedtick,
 				line_count = api.nvim_buf_line_count(0),
-				line = api.nvim_get_current_line(),
+				line = #line <= max_diff_len and line or nil,
+				line_len = #line,
 				row = cursor[1],
 			}
 		end
@@ -442,10 +445,13 @@ local function setup_input_events(group)
 				local line = api.nvim_get_current_line()
 				local deleted = previous.changedtick
 					and vim.b.changedtick ~= previous.changedtick
-					and (line_count < previous.line_count or (cursor[1] == previous.row and #line < #previous.line))
+					and (
+						line_count < previous.line_count
+						or (cursor[1] == previous.row and #line < (previous.line_len or 0))
+					)
 				if deleted then
 					local removed = ""
-					if cursor[1] == previous.row then
+					if cursor[1] == previous.row and previous.line and #line <= max_diff_len then
 						local before, after = vim.fn.split(previous.line, "\\zs"), vim.fn.split(line, "\\zs")
 						local first, last = 1, #before
 						while first <= #after and before[first] == after[first] do
@@ -484,13 +490,22 @@ local function count_errors(buf)
 	return #vim.diagnostic.get(buf, { severity = severity })
 end
 
+local function emit_integration(integration)
+	local payload = { effect = integration.effect, intensity = integration.intensity, force = true }
+	if integration.only_in_insert == false then
+		M.emit(payload)
+	else
+		emit_input(payload)
+	end
+end
+
 local function setup_integrations(group)
 	local integrations = config.options.integrations
 	if integrations.save.enabled then
 		api.nvim_create_autocmd("BufWritePost", {
 			group = group,
 			callback = function()
-				emit_input({ effect = integrations.save.effect, intensity = integrations.save.intensity, force = true })
+				emit_integration(integrations.save)
 			end,
 		})
 	end
@@ -507,11 +522,7 @@ local function setup_integrations(group)
 				local after = count_errors(args.buf)
 				state.diagnostic_errors[args.buf] = after
 				if before > 0 and after == 0 and args.buf == api.nvim_get_current_buf() then
-					emit_input({
-						effect = integrations.diagnostics_clear.effect,
-						intensity = integrations.diagnostics_clear.intensity,
-						force = true,
-					})
+					emit_integration(integrations.diagnostics_clear)
 				end
 			end,
 		})
@@ -522,11 +533,7 @@ local function setup_integrations(group)
 				group = group,
 				pattern = pattern,
 				callback = function()
-					emit_input({
-						effect = integrations.test_success.effect,
-						intensity = integrations.test_success.intensity,
-						force = true,
-					})
+					emit_integration(integrations.test_success)
 				end,
 			})
 		end
@@ -631,16 +638,18 @@ function M.setup(options)
 				),
 				vim.log.levels.INFO
 			)
+		elseif args.args == "preview" then
+			wukong.preview()
 		elseif args.args == "" or args.args == "toggle" then
 			wukong.toggle()
 		else
-			vim.notify("sparks.nvim: SparksWukong expects on, off, toggle or status", vim.log.levels.INFO)
+			vim.notify("sparks.nvim: SparksWukong expects on, off, toggle, status or preview", vim.log.levels.INFO)
 		end
 	end, {
 		nargs = "?",
 		force = true,
 		complete = function()
-			return { "on", "off", "toggle", "status" }
+			return { "on", "off", "toggle", "status", "preview" }
 		end,
 	})
 	api.nvim_create_user_command("SparksRest", function(args)

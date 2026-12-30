@@ -175,6 +175,20 @@ function M.spawn(x, y, count, effect_name, text, heat_mode)
 		smart_color = nil
 	end
 
+	local max_particles = opts.max_particles or 180
+	local overflow = #M.particles + count - max_particles
+	if overflow > 0 then
+		if overflow >= #M.particles then
+			M.particles = {}
+		else
+			local trimmed = {}
+			for i = overflow + 1, #M.particles do
+				trimmed[#trimmed + 1] = M.particles[i]
+			end
+			M.particles = trimmed
+		end
+	end
+
 	for _ = 1, count do
 		local angle = math.random() * math.pi * 2
 		local speed = math.random() * 0.8 + 0.2
@@ -342,10 +356,7 @@ function M.spawn(x, y, count, effect_name, text, heat_mode)
 		if p.analytic then
 			motion.update(p, 0)
 		end
-		while #M.particles >= (opts.max_particles or 180) do
-			table.remove(M.particles, 1)
-		end
-		table.insert(M.particles, p)
+		M.particles[#M.particles + 1] = p
 	end
 	return true
 end

@@ -3,9 +3,15 @@ local uv = vim.uv or vim.loop
 
 local last_play = { insert = 0, delete = 0 }
 local throttle_ms = 80
+local is_mac = vim.fn.has("mac") == 1 or vim.fn.has("macunix") == 1
+local is_windows = vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
+local exec_cache = {}
 
 local function executable(name)
-	return vim.fn.executable(name) == 1
+	if exec_cache[name] == nil then
+		exec_cache[name] = vim.fn.executable(name) == 1
+	end
+	return exec_cache[name]
 end
 
 local function choose_file(sound_type, config)
@@ -21,8 +27,6 @@ end
 
 local function command_for(sound_type, config)
 	local file = choose_file(sound_type, config)
-	local is_mac = vim.fn.has("mac") == 1 or vim.fn.has("macunix") == 1
-	local is_windows = vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1
 	if is_mac and executable("afplay") then
 		file = file or string.format("/System/Library/Sounds/%s.aiff", sound_type == "insert" and "Pop" or "Bottle")
 		return {

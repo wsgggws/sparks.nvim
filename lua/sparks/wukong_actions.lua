@@ -92,9 +92,23 @@ local single = {
 	E = { "word", 1 },
 	b = { "word", -1 },
 	B = { "word", -1 },
+	["{"] = { "word", -1 },
+	["}"] = { "word", 1 },
+	["%"] = { "word" },
+	H = { "word", -1 },
+	M = { "word" },
+	L = { "word", 1 },
+	["<C-O>"] = { "word" },
+	["<C-I>"] = { "word" },
+	["<C-U>"] = { "cloud", -1 },
+	["<C-D>"] = { "cloud", 1 },
 	["0"] = { "staff", -1 },
 	["^"] = { "staff", -1 },
 	["$"] = { "staff", 1 },
+	x = { "sweep", 0 },
+	X = { "sweep", 0 },
+	D = { "sweep", 0 },
+	["<C-R>"] = { "reverse", 0 },
 	n = { "search" },
 	N = { "search" },
 	["*"] = { "search" },
@@ -102,7 +116,9 @@ local single = {
 }
 
 local function key(raw, typed)
-	M.flush() -- The previous native motion is complete, including fast key bursts.
+	if typed ~= "" or mapped_input then
+		M.flush() -- The previous native motion is complete, including fast key bursts.
+	end
 	if typed ~= "" then
 		mapped_input = false
 		if raw ~= typed and api.nvim_get_mode().mode == "n" then

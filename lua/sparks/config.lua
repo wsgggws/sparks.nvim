@@ -18,7 +18,7 @@ M.presets = {
 		default_effect = { "ripple", "sparkle", "orbit", "sakura", "confetti" },
 		duration = 1200,
 		enable_combo = true,
-		enable_shake = true,
+		enable_shake = false,
 		max_particles = 180,
 		particle_multiplier = 1,
 		show_on_delete = true,
@@ -71,6 +71,9 @@ M.defaults = {
 	projects = {},
 	wukong = {
 		enabled = true,
+		style = "unicode",
+		track = "tree",
+		col_offset = 0,
 		intensity = "balanced",
 		reduced_motion = false,
 		skills = { climb = true, word = true, cloud = true, eyes = true, staff = true },
@@ -116,7 +119,7 @@ M.defaults = {
 	combo_threshold = 1,
 	combo_timeout = 400,
 	heat_map = { [10] = "rainbow", [20] = "fire" },
-	enable_shake = true,
+	enable_shake = false,
 	shake_intensity = 1,
 	triggers = {
 		["{"] = "explode",
@@ -139,15 +142,35 @@ M.defaults = {
 	ignore_paste = true,
 	disable_on_macro = true,
 	winblend = 0,
-	excluded_filetypes = { "TelescopePrompt", "NvimTree", "neo-tree", "lazy", "mason", "dashboard" },
+	excluded_filetypes = {
+		"TelescopePrompt",
+		"NvimTree",
+		"neo-tree",
+		"lazy",
+		"mason",
+		"dashboard",
+		"snacks_picker_input",
+		"snacks_dashboard",
+		"oil",
+		"alpha",
+		"trouble",
+		"qf",
+		"help",
+		"man",
+		"aerial",
+		"Outline",
+		"DiffviewFiles",
+		"gitcommit",
+	},
 	excluded_buftypes = { "nofile", "terminal", "prompt" },
 	integrations = {
-		save = { enabled = true, effect = "ripple", intensity = 1 },
-		diagnostics_clear = { enabled = true, effect = "firework", intensity = 2 },
+		save = { enabled = true, effect = "ripple", intensity = 1, only_in_insert = true },
+		diagnostics_clear = { enabled = true, effect = "firework", intensity = 2, only_in_insert = true },
 		test_success = {
 			enabled = true,
 			effect = "firework",
 			intensity = 3,
+			only_in_insert = true,
 			user_events = { "SparksTestSuccess" },
 		},
 	},
@@ -217,6 +240,15 @@ local function validate(options)
 	assert_number(wukong.rest, "snooze", 0.01, 1440)
 	if not vim.tbl_contains({ "subtle", "balanced", "streamer" }, wukong.intensity) then
 		error("sparks.nvim: wukong.intensity must be subtle, balanced or streamer", 3)
+	end
+	if not vim.tbl_contains({ "unicode", "ascii" }, wukong.style) then
+		error("sparks.nvim: wukong.style must be unicode or ascii", 3)
+	end
+	if not vim.tbl_contains({ "tree", "file", "cursor" }, wukong.track) then
+		error("sparks.nvim: wukong.track must be tree, file or cursor", 3)
+	end
+	if type(wukong.col_offset) ~= "number" or wukong.col_offset < 0 or wukong.col_offset % 1 ~= 0 then
+		error("sparks.nvim: wukong.col_offset must be a non-negative integer", 3)
 	end
 	if not vim.tbl_contains({ "zh", "en" }, wukong.rest.language) then
 		error("sparks.nvim: wukong.rest.language must be zh or en", 3)

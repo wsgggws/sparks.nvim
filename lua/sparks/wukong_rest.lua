@@ -84,14 +84,17 @@ local function draw(elapsed, message_only)
 		local kind = p < 0.125 and "idle" or "cloud"
 		local x = math.floor(math.max(0, width - art.width(kind)) * (1 - flight))
 		local y = p < 0.125 and math.floor(height / 2) or math.min(2, height - 1)
-		for row, line in ipairs(art.frame(kind, math.floor(flight * 4), false)) do
-			items[#items + 1] = { y + row - 1, x, line, art.color(kind, row) }
+		local lines, masks = art.frame_with_masks(kind, math.floor(flight * 4), false)
+		for row, line in ipairs(lines) do
+			items[#items + 1] = { y + row - 1, x, line, art.color(kind, row), masks[row] }
 		end
+		local cloud_glyph = options.style == "ascii" and "_(_)_" or "╭(◡◡)╮"
 		for index = 0, math.min(12, math.floor(width / 12)) do
-			local col = (index * 13 + math.floor(p * 9)) % math.max(1, width - 5)
-			items[#items + 1] = { height - 1, col, "_(_)_", "SparksWukongCloud" }
+			local col = (index * 13 + math.floor(p * 9)) % math.max(1, width - 6)
+			items[#items + 1] = { height - 1, col, cloud_glyph, "SparksWukongCloud" }
 			if p > 0.4 then
-				items[#items + 1] = { 0, col, "--==", "SparksWukongGold" }
+				items[#items + 1] =
+					{ 0, col, options.style == "ascii" and "--==" or "━━══", "SparksWukongGold" }
 			end
 		end
 	end
@@ -101,32 +104,67 @@ local function draw(elapsed, message_only)
 		local minutes = state.minutes or options.rest.interval
 		local detail = english and string.format("Focused %.1f min. Time to rest.", minutes)
 			or string.format("已专注 %.1f 分钟，起身活动一下，看看远处。", minutes)
-		local text_width = math.max(vim.fn.strdisplaywidth(message), vim.fn.strdisplaywidth(detail))
+		local hint = english and "[:SparksRest snooze | mute]"
+			or "[:SparksRest snooze 稍后5分钟 | mute 本次静音]"
+		local text_width =
+			math.max(vim.fn.strdisplaywidth(message), vim.fn.strdisplaywidth(detail), vim.fn.strdisplaywidth(hint))
 		local left = math.max(0, math.floor((width - text_width) / 2))
-		local row
+		local row, show_hint
 		if text_width <= width then
-			for y = height - 3, 0, -1 do
+			for y = height - 4, 0, -1 do
 				local clear = true
-				for dy = 0, 1 do
+				for dy = 0, 2 do
 					for dx = 0, text_width - 1 do
 						if blocked(y + dy + 1, left + dx + 1) then
 							clear = false
 							break
 						end
 					end
+					if not clear then
+						break
+					end
 				end
 				if clear then
-					row = y
+					row, show_hint = y, true
 					break
+				end
+			end
+			if not row then
+				local base_width = math.max(vim.fn.strdisplaywidth(message), vim.fn.strdisplaywidth(detail))
+				left = math.max(0, math.floor((width - base_width) / 2))
+				for y = height - 3, 0, -1 do
+					local clear = true
+					for dy = 0, 1 do
+						for dx = 0, base_width - 1 do
+							if blocked(y + dy + 1, left + dx + 1) then
+								clear = false
+								break
+							end
+						end
+						if not clear then
+							break
+						end
+					end
+					if clear then
+						row = y
+						break
+					end
 				end
 			end
 		end
 		if row then
 			items[#items + 1] = { row, left, message }
 			items[#items + 1] = { row + 1, left, detail, "SparksWukongCloud" }
+			if show_hint then
+				items[#items + 1] = { row + 2, left, hint, "SparksWukongFur" }
+			end
 		elseif not state.notified then
 			state.notified = true
-			vim.notify(message .. "\n" .. detail, vim.log.levels.INFO, { title = "Sparks · 休息一下" })
+			vim.notify(
+				message .. "\n" .. detail .. "\n" .. hint,
+				vim.log.levels.INFO,
+				{ title = "Sparks · 休息一下" }
+			)
 		end
 	end
 	view.draw("rest", { relative = "editor", row = 0, col = 0, width = width, height = height }, items, blocked)
@@ -137,7 +175,7 @@ function M.check(at, defer_delivery)
 	local delta = at - (state.last or at)
 	state.last = at
 	-- Ignore long suspend gaps instead of counting a sleeping laptop as work.
-	if state.focused and not state.muted and opts().rest.enabled and delta > 0 and delta <= 5 then
+	if state.focused and not state.muted and opts().rest.enabled and delta > 0 and delta <= 10 then
 		state.seconds = (state.seconds or 0) + delta
 	end
 	if state.seconds >= state.next then
@@ -229,7 +267,7 @@ function M.setup(group, safe, refresh)
 	if opts().rest.enabled then
 		local owner, scheduled = generation, false
 		timer = uv.new_timer()
-		timer:start(1000, 1000, function()
+		timer:start(5000, 5000, function()
 			if scheduled then
 				return
 			end

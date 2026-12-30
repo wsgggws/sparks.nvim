@@ -673,11 +673,28 @@ test("every staff action opens with the same diagonal grip in the actual float",
 						ink[#ink + 1] = mark[4].virt_text[1][1]
 					end
 				end
-				return table.concat(ink) == [[\o_/|o]]
+				return table.concat(ink) == "╲o─╱┃o"
 			end),
 			kind .. " did not begin with the diagonal staff grip"
 		)
 	end
+	sparks.disable()
+end)
+
+test("integrations can opt into normal-mode firing via only_in_insert = false", function()
+	local sparks = require("sparks")
+	setup({
+		enabled = true,
+		enable_sound = false,
+		integrations = { save = { enabled = true, effect = "sparkle", only_in_insert = false } },
+	})
+	vim.api.nvim_exec_autocmds("BufWritePost", { buffer = 0 })
+	assert(
+		vim.wait(100, function()
+			return find_sparks_window() ~= nil
+		end),
+		"normal-mode save integration did not animate when only_in_insert = false"
+	)
 	sparks.disable()
 end)
 
